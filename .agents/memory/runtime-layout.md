@@ -14,7 +14,7 @@
   conversation-summarizer、runtime-context.builder）、`conversation/`（repository/service/title/first-turn-title）、
   `model/`、`queue/`、`run/`（repository/service/snapshot/status/recovery/usage/usage-roller/timeline）、
   `stream/`（store/recorder/deltas/resume/result/response/agui-emitter）、`subagent/`、`workspace/`、`storage/`。
-- `chat.service` 从 3847 → 约 2478 行：抽出的模块都是**无 DI 的模块函数**或轻量类，
+- `chat.service` 从 3847 → 约 823 行：抽出的模块都是**无 DI 的模块函数**或轻量类，
   chat 在构造后/调用点传现有实例（`titleDeps` / `summarizerDeps` / `runtimeContextDeps` / `snapshotDeps`），
   没有改构造参数顺序，手工构造的测试不受影响。
 - 三条流式路径的看护已统一到 `TurnWatchdog`（心跳续租 + 首 token 超时 + 首 token 观测）；
@@ -26,6 +26,9 @@
   `prepareRuntime`（运行时信封 + memory thread）两段，非流式 / 首轮 / 队列三条路径共用。
 - 断线补发、排队应答、运行通知、级联取消分别抽到 `stream/replay.ts`、
   `queue/queued-ack.ts`、`run/run-notify.ts`、`run/cascade-stop.ts`。
+- 四条执行入口搬到 `runtime/agent/turns/`：`chat-turn`（非流式）、`stream-turn`（首轮）、
+  `resume-turn`（续跑）、`queue-turn`（无头队列），各自持有 `AgentChatService` 作为 host；
+  host 只剩共享能力（会话 / run / 上下文 / thread）与控制面（stop / snapshot / resume / 活动流）。
 - 非流式 `chat()`、`resumeChat` 的成功 / 再次挂起也都接同一组 finalizer；
   只剩 `resumeChat` 的失败收尾保留独立实现（不写 timeline、不级联取消，语义与首轮失败不同）。
 
