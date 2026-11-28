@@ -20,7 +20,7 @@ import type { Tool, ToolCallInput, ToolOutcome, ToolSpec } from './tools.types.j
  */
 
 /** JSON Schema → zod（转不动就退成任意对象） */
-export const externalParamsOf = (schema: Record<string, unknown>): z.ZodType => {
+export const capabilityParamsOf = (schema: Record<string, unknown>): z.ZodType => {
   const converter = (z as unknown as { fromJSONSchema?: (raw: unknown) => z.ZodType })
     .fromJSONSchema
   if (!converter) return z.record(z.string(), z.unknown())
@@ -35,7 +35,7 @@ export const createCapabilityTool = (
   capability: CapabilityInfo,
   remote: RemoteToolInvoker | null,
 ): Tool => {
-  const params = externalParamsOf(capability.inputSchema)
+  const params = capabilityParamsOf(capability.inputSchema)
   const spec: ToolSpec = {
     key: capability.key,
     title: capability.title,

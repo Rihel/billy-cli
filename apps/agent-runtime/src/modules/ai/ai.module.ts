@@ -88,7 +88,7 @@ import {
 import { toMastraSkills } from './adapters/mastra/skill.adapter.js'
 import { toMastraTools } from './adapters/mastra/tool.adapter.js'
 import { AGENT_TOOL_GROUPS } from './tools/engine/tools.types.js'
-import { addCapabilityTools } from './tools/engine/external.tool.js'
+import { addCapabilityTools } from './tools/engine/capability.tool.js'
 import type { RemoteToolInvoker } from './tools/engine/tool.ports.js'
 import type { ToolEnvCaps } from './tools/engine/tools.types.js'
 import type { AgentToolGroup } from './tools/engine/tool.class.js'

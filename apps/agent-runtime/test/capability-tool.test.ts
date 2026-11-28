@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { CapabilityInfo } from '@repo/contracts'
-import { createCapabilityTool } from '../src/modules/ai/tools/engine/external.tool.js'
+import { createCapabilityTool } from '../src/modules/ai/tools/engine/capability.tool.js'
 import type { RemoteToolInvoker } from '../src/modules/ai/tools/engine/tool.ports.js'
 import type { ToolCallInput } from '../src/modules/ai/tools/engine/tools.types.js'
 
@@ -45,7 +45,7 @@ const call = (over: Partial<ToolCallInput> = {}): ToolCallInput =>
 const remoteStub = (outcome: unknown) =>
   ({ supports: () => true, invoke: vi.fn(async () => outcome) }) as unknown as RemoteToolInvoker
 
-describe('目录能力（外部服务 → 模型工具面）', () => {
+describe('目录能力（能力目录 → 模型工具面）', () => {
   it('生成的 spec 带目录里的参数定义与说明', () => {
     const tool = createCapabilityTool(capability, remoteStub({ ok: true, data: {} }))
     expect(tool.key).toBe('maps-weather')

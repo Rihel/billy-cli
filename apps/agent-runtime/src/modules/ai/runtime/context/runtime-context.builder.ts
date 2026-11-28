@@ -11,7 +11,7 @@ import type { RuntimeModel, AgentRuntimeEnvelope } from '../../foundation/envelo
 import type { WorkspaceEnvironmentClient } from '../workspace/workspace-environment.client.js'
 import type { GatewayToolCatalog } from '../model/gateway-capability-catalog.js'
 import type { RemoteToolInvoker } from '../../tools/engine/tool.ports.js'
-import { addCapabilityTools } from '../../tools/engine/external.tool.js'
+import { addCapabilityTools } from '../../tools/engine/capability.tool.js'
 import { buildEnvironmentData } from '../../foundation/prompts/environment.js'
 import { renderAgentInstructions } from '../../domain/agents/instructions.js'
 import { requestedSkillsOf, requestedSkillsSection } from '../../tools/skills/requested-skills.js'
