@@ -7,14 +7,11 @@ import {
   RunStatus,
   TimelineKind,
   TimelineRole,
-  encodeAgUiChunk,
-  isRunFinalEvent,
   estimateContentTokens,
   type AgentChatDto,
   type AgentChatResumeDto,
   type AgentChatResultModel,
   type AgentRunStopResultModel,
-  type AgUiChunk,
   type ChatAttachmentModel,
 } from '@repo/shared'
 import type { Mastra } from '@mastra/core/mastra'
@@ -40,7 +37,6 @@ import {
 } from '../../adapters/mastra/agent-memory.js'
 import { type RuntimeModel } from '../../foundation/envelope.js'
 import { RUNTIME_MODEL_RESOLVER, type RuntimeModelResolver } from '../model/model-resolver.js'
-import { cancelRemoteRunTasks } from '../common/remote-tool.client.js'
 import type { AgentDefinition, AgentRegistry } from '../../domain/agents/types.js'
 import { WorkspaceEnvironmentClient } from '../workspace/workspace-environment.client.js'
 import { PROMPT_ENGINE, type PromptEngine } from '../../foundation/prompts/prompt.engine.js'
@@ -72,20 +68,21 @@ import { StreamRecorder, toolFailureOf } from '../stream/stream-recorder.js'
 import { AgUiEmitter } from '../stream/agui-emitter.js'
 import { TurnWatchdog } from './turn-watchdog.js'
 import { TurnChunkPump, type UiChunkLike } from './turn-chunk-pump.js'
+import { replayRun, type ReplayDeps } from '../stream/replay.js'
+import { writeQueuedAck, type QueuedAckDeps } from '../queue/queued-ack.js'
+import { notifyRunStarted, type RunNotifyDeps } from '../run/run-notify.js'
+import { cascadeStop, type CascadeStopDeps } from '../run/cascade-stop.js'
 import { prepareRuntime, prepareTurn, type PrepareTurnDeps } from './turn-preparer.js'
 import { finishFailedTurn, finishSucceededTurn, finishSuspendedTurn } from './turn-finalizer.js'
 import { fitMessagesToToolBudget } from '../context/turn-budget.js'
 import { readStreamSteps, readStreamUsage } from '../stream/stream-result.js'
 import { createLiveUsage } from '../run/live-usage.js'
-import { coalesceDeltas, resumeSafeChunks } from '../stream/stream-resume.js'
-import { buildRunSnapshot, decodeRecords, openPartChunks } from '../run/run-snapshot.js'
 import { mergeUsage, toUsageRecord } from '../run/usage.js'
 import { writeFallbackTitle, type FirstTurnTitleDeps } from '../conversation/first-turn-title.js'
 import { persistSteps, type StepLike } from './step-persister.js'
 import {
   snapshotRun,
   snapshotCurrentRun,
-  loadSnapshotData,
   type RunSnapshotDeps,
 } from '../run/run-snapshot.service.js'
 import { rollUpUsage } from '../run/usage-roller.js'
@@ -416,6 +413,27 @@ export class AgentChatService {
   private readonly agui: AgUiEmitter
 
   /** 准备阶段依赖（模型 / 上下文 / 快照 / 用户消息 / 信封 / thread） */
+  private get runNotifyDeps(): RunNotifyDeps {
+    return { runEvents: this.runEvents ?? null, logger: this.logger }
+  }
+
+  private get cascadeStopDeps(): CascadeStopDeps {
+    return { runs: this.runs, runQueue: this.runQueue ?? null, logger: this.logger }
+  }
+
+  private get queuedAckDeps(): QueuedAckDeps {
+    return { streams: this.streams, logger: this.logger, agui: this.agui }
+  }
+
+  private get replayDeps(): ReplayDeps {
+    return {
+      runs: this.runs,
+      conversations: this.conversations,
+      streams: this.streams,
+      timelines: this.timelines,
+    }
+  }
+
   private get prepareDeps(): PrepareTurnDeps {
     return {
       models: this.models,
@@ -558,7 +576,7 @@ export class AgentChatService {
       requestId: this.requestIdOf(input),
     })
     await this.registerInboundFiles(conversation, run.id, userId, isAdmin, input.attachments)
-    await this.notifyRunStarted(conversation.id, run.id, 'user')
+    await notifyRunStarted(this.runNotifyDeps, conversation.id, run.id, 'user')
     const startedAt = Date.now()
 
     // 心跳：**非流式路径也必须续租**，理由与流式那处逐字相同（见 `chatStream` 里的长注释）——
@@ -689,7 +707,8 @@ export class AgentChatService {
           runs: this.runs,
           timelines: this.timelines,
           logger: this.logger,
-          cascadeStop: (runId, conversationId) => this.cascadeStop(runId, conversationId),
+          cascadeStop: (runId, conversationId) =>
+            cascadeStop(this.cascadeStopDeps, runId, conversationId),
           writeFallbackTitle: () => writeFallbackTitle(this.titleDeps, conversation, input.message),
         },
         {
@@ -1028,14 +1047,20 @@ export class AgentChatService {
     } catch (error) {
       if (error instanceof ConversationBusyError && this.runQueue) {
         const queued = await this.enqueueUserMessage(conversation, input, isAdmin)
-        this.writeQueuedAck(response, conversation.id, queued, userId, clientId)
+        writeQueuedAck(this.queuedAckDeps, {
+          response,
+          conversationId: conversation.id,
+          item: queued,
+          userId,
+          ...(clientId ? { clientId } : {}),
+        })
         return
       }
       throw error
     }
     onRunCreated?.({ id: run.id, conversationId: conversation.id, taskId: run.taskId })
     await this.registerInboundFiles(conversation, run.id, userId, isAdmin, input.attachments)
-    await this.notifyRunStarted(conversation.id, run.id, 'user')
+    await notifyRunStarted(this.runNotifyDeps, conversation.id, run.id, 'user')
     const startedAt = Date.now()
 
     // 本进程内中止控制器：**在建流之前就登记**，否则"解析模型时用户点停止"找不到目标
@@ -1340,7 +1365,8 @@ export class AgentChatService {
           runs: this.runs,
           timelines: this.timelines,
           logger: this.logger,
-          cascadeStop: (runId, conversationId) => this.cascadeStop(runId, conversationId),
+          cascadeStop: (runId, conversationId) =>
+            cascadeStop(this.cascadeStopDeps, runId, conversationId),
           writeFallbackTitle: () => writeFallbackTitle(this.titleDeps, conversation, input.message),
         },
         {
@@ -1824,7 +1850,7 @@ export class AgentChatService {
         status: RunStatus.Canceled,
         ...(run.durationMs != null ? { durationMs: run.durationMs } : {}),
       })
-      await this.cascadeStop(run.id, run.conversationId)
+      await cascadeStop(this.cascadeStopDeps, run.id, run.conversationId)
       return { stopped: true, injected: 'local' }
     }
 
@@ -1832,11 +1858,11 @@ export class AgentChatService {
     if (controller) {
       controller.abort()
       // abort 后的收尾也会再级联一次（幂等）；这里先取消，避免"停止接口返回了、子还在跑"
-      await this.cascadeStop(run.id, run.conversationId)
+      await cascadeStop(this.cascadeStopDeps, run.id, run.conversationId)
       return { stopped: true, injected: 'local' }
     }
     await this.streams.publishStop(runId)
-    await this.cascadeStop(run.id, run.conversationId)
+    await cascadeStop(this.cascadeStopDeps, run.id, run.conversationId)
     return { stopped: true, injected: 'broadcast' }
   }
 
@@ -1913,7 +1939,7 @@ export class AgentChatService {
     const replayStartedAt = Date.now()
     await this.streams.beginReplay(runId)
     try {
-      const replayed = await this.replayRun(run, sinceRev, response)
+      const replayed = await replayRun(this.replayDeps, run, sinceRev, response)
       this.engineTelemetry?.replay(Date.now() - replayStartedAt, replayed)
       return replayed
     } finally {
@@ -1931,87 +1957,6 @@ export class AgentChatService {
   }
 
   /** 补发主体（闸门内执行；只发不订阅） */
-  private async replayRun(
-    run: { id: string; conversationId: string },
-    sinceRev: number | undefined,
-    response: StreamResponseLike,
-  ): Promise<boolean> {
-    const [snapshotData, records] = await Promise.all([
-      loadSnapshotData(this.snapshotDeps, run.id),
-      this.streams.readAllEvents(run.id),
-    ])
-    /**
-     * 未裁剪时优先用**事件记录**归约：它能保留 part 的原始 id，同一页面重连时前端按 id
-     * 原地更新；裁剪后才改用时间线快照（原始 id 已经丢了，只能按位置合成）。
-     */
-    const trimmed = (records[0]?.rev ?? 1) > 1
-    const { snapshot, replayChunks } = buildRunSnapshot(run.id, records, {
-      ...(snapshotData.messageId ? { messageId: snapshotData.messageId } : {}),
-      ...(trimmed && snapshotData.parts ? { parts: snapshotData.parts } : {}),
-    })
-
-    /**
-     * 客户端没报 `sinceRev`（刷新 / 换设备）→ 先给快照再给增量；
-     * 报了（例如浏览器自己接着上次的 rev）→ 只补之后的，避免重复。
-     */
-    const includeSnapshot = sinceRev === undefined || sinceRev <= 0
-    const from = includeSnapshot ? snapshot.sinceRev : Math.max(0, Math.floor(sinceRev))
-    const tail = records.filter((record) => record.rev >= from)
-    /**
-     * 正常情况按 `sinceRev` 切片；被裁剪时 `sinceRev` 已经不可信，只补**仍未闭合 part**
-     * 的增量（已闭合内容全部在时间线快照里，不能再发一遍）。
-     */
-    const tailChunks = trimmed
-      ? openPartChunks(records)
-      : decodeRecords(tail).map((record) => record.chunk)
-    const compacted = coalesceDeltas(resumeSafeChunks(tailChunks, 0))
-
-    const ctx = { threadId: run.conversationId, runId: run.id }
-    const events: unknown[] = []
-    /**
-     * **首帧是 `RUN_STARTED`**（手册 §8 坑 11）：客户端据此建运行、拿 runId。
-     *
-     * `start`（消息身份）紧随其后。前端恢复链路（`useRunRecovery`）已经用快照的
-     * `messageId` 建好种子消息，同 id 的 `start` 不会重置 parts —— 所以这里不必再
-     * 为旧版 `useChat({ resume: true })` 把 `start` 放到最前面。
-     */
-    events.push(
-      ...encodeAgUiChunk(
-        {
-          type: 'data-run',
-          data: { runId: run.id, conversationId: run.conversationId },
-        },
-        ctx,
-      ),
-    )
-    events.push(...encodeAgUiChunk({ type: 'start', messageId: snapshot.messageId }, ctx))
-    for (const chunk of includeSnapshot ? replayChunks : []) {
-      events.push(...encodeAgUiChunk(chunk as AgUiChunk, ctx))
-    }
-    for (const chunk of compacted) {
-      const encoded = encodeAgUiChunk(chunk as AgUiChunk, ctx)
-      events.push(...encoded)
-      // 结束帧后面的内容不再补：客户端看到 RUN_FINISHED 就收尾了
-      if (encoded.some((event) => isRunFinalEvent(event))) break
-    }
-    /**
-     * 解码后的 `finish` 会被编码成 RAW（它也可能只是"模型这一条消息说完了"），
-     * 所以运行边界要看**记录里的事件类型**，单独补一帧 `RUN_FINISHED`。
-     */
-    const endsHere =
-      (records.at(-1)?.event as { type?: string } | null | undefined)?.type === 'RUN_FINISHED'
-    const lastType = (events.at(-1) as { type?: string } | undefined)?.type
-    if (endsHere && lastType !== 'RUN_FINISHED') {
-      events.push(...encodeAgUiChunk({ type: '__run_end__' }, ctx))
-    }
-
-    await this.streams.publishEvents(run.id, events)
-    // 实时事件继续由「跑 run 的那一侧」发给**新**绑定的 clientId：重连时 `bindClient` 已经把
-    // 地址改成新的（存在 Redis 的进度 Hash 里，跨副本也读得到），所以补发完就能收尾。
-    endSse(response)
-    return true
-  }
-
   /**
    * 队列项 → 真正的一轮（`dispatcher` 的唯一入口）。
    *
@@ -2255,7 +2200,7 @@ export class AgentChatService {
         })
       }
       // 输出记录与进度已就绪 → 再通知"新的一轮开始了"：前端收到后立刻接流不会 204
-      await this.notifyRunStarted(conversation.id, run.id, origin)
+      await notifyRunStarted(this.runNotifyDeps, conversation.id, run.id, origin)
 
       const { requestContext, memoryThread } = await prepareRuntime(this.prepareDeps, {
         conversation,
@@ -2393,7 +2338,8 @@ export class AgentChatService {
           runs: this.runs,
           timelines: this.timelines,
           logger: this.logger,
-          cascadeStop: (runId, conversationId) => this.cascadeStop(runId, conversationId),
+          cascadeStop: (runId, conversationId) =>
+            cascadeStop(this.cascadeStopDeps, runId, conversationId),
           writeFallbackTitle: () => writeFallbackTitle(this.titleDeps, conversation, input.message),
         },
         {
@@ -2467,98 +2413,6 @@ export class AgentChatService {
   }
 
   /** 排队应答：一帧 `data-queue` + 正常收尾（前端据此提示"已排队"，并等 `conversation.run.started`） */
-  private writeQueuedAck(
-    response: StreamResponseLike,
-    conversationId: string,
-    item: ConversationRunQueueEntity,
-    userId: string,
-    clientId?: string,
-  ): void {
-    const chunk = {
-      type: 'data-queue',
-      data: {
-        conversationId,
-        queueId: item.id,
-        queued: true,
-        message: '上一轮还在跑，这条消息已排队；轮到时页面会自动继续',
-      },
-    }
-    response.writeHead(200, UI_STREAM_HEADERS)
-    response.flushHeaders?.()
-    response.on?.('error', () => undefined)
-    this.agui.writeToResponse(response, chunk, { threadId: conversationId, runId: item.id })
-    this.agui.writeToResponse(
-      response,
-      { type: '__run_end__' },
-      { threadId: conversationId, runId: item.id },
-    )
-    endSse(response)
-    /**
-     * main 不转发 HTTP 响应体、只转发 pub/sub 帧：这条应答必须再走一次 `publishControl`，
-     * 否则前端收不到 `data-queue`、原始 POST 连接会一直挂着等收尾。
-     */
-    if (clientId) {
-      void this.streamStore
-        .publishControl({ clientId, runId: item.id, conversationId }, chunk)
-        .catch((error: unknown) => {
-          this.logger.warn('ai.run_queue.ack_publish_failed', {
-            conversationId,
-            queueId: item.id,
-            reason: error instanceof Error ? error.message : String(error),
-          })
-        })
-    }
-    this.logger.log('ai.chat.queued', {
-      conversationId,
-      queueId: item.id,
-      source: 'user',
-    })
-  }
-
-  /** 新 run 启动 → 推 `conversation.run.started`（排队 / 唤醒没有前端连接，靠它自动续流） */
-  private async notifyRunStarted(
-    conversationId: string,
-    runId: string,
-    origin: 'user' | 'subagent',
-  ): Promise<void> {
-    if (!this.runEvents) return
-    try {
-      await this.runEvents.started(conversationId, runId, origin)
-    } catch (error) {
-      this.logger.warn('ai.run_status.started_failed', {
-        conversationId,
-        runId,
-        reason: error instanceof Error ? error.message : String(error),
-      })
-    }
-  }
-
-  /**
-   * 父 run 结束（stop / 失败）→ 级联取消：
-   * - 它派出的子 run（子会话里还在跑的）；
-   * - 该会话所有 `subagent` 队列项（待唤醒的不再唤醒；用户消息不动）。
-   *
-   * 幂等：重复调用只是再查一遍。
-   */
-  private async cascadeStop(runId: string, conversationId: string): Promise<void> {
-    // 网关侧本轮的 session 任务一并取消（helper 内部吞错：网关抖不能拦住本地停止）
-    await cancelRemoteRunTasks(runId, this.logger)
-    try {
-      const children = await this.runs.listChildren(runId)
-      for (const child of children) {
-        await this.runs.cancelActive(child.conversationId)
-        await this.runQueue?.cancelByDedupe(child.id)
-      }
-      await this.runQueue?.cancelConversation(conversationId, 'subagent')
-    } catch (error) {
-      this.logger.warn('ai.run.cascade_cancel_failed', {
-        runId,
-        conversationId,
-        reason: error instanceof Error ? error.message : String(error),
-      })
-    }
-  }
-
   private requireMastra(): Mastra {
     if (!this.mastra) throw new AgentUnavailableError()
     return this.mastra

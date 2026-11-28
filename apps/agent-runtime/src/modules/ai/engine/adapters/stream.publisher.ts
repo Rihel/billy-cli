@@ -65,6 +65,13 @@ export class StreamPublisherAdapter implements StreamPublisher {
     return this.store.publishStop(runId)
   }
 
+  publishControl(
+    input: { clientId: string; runId: string; conversationId?: string },
+    chunk: unknown,
+  ): Promise<void> {
+    return this.store.publishControl(input, chunk)
+  }
+
   waitForReplayGate(runId: string): Promise<void> {
     return this.store.waitForReplayGate(runId)
   }

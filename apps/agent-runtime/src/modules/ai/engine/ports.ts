@@ -78,6 +78,11 @@ export interface StreamPublisher {
   publishEvents(runId: string, events: readonly unknown[]): Promise<number>
   subscribeStop(runId: string, onStop: () => void): Promise<() => void>
   publishStop(runId: string): Promise<void>
+  /** 排队应答等控制帧：直接发给某个 clientId 的定向频道 */
+  publishControl(
+    input: { clientId: string; runId: string; conversationId?: string },
+    chunk: unknown,
+  ): Promise<void>
   waitForReplayGate(runId: string): Promise<void>
   beginReplay(runId: string): Promise<void>
   endReplay(runId: string): Promise<void>
