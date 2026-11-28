@@ -29,6 +29,9 @@
 - 四条执行入口搬到 `runtime/agent/turns/`：`chat-turn`（非流式）、`stream-turn`（首轮）、
   `resume-turn`（续跑）、`queue-turn`（无头队列），各自持有 `AgentChatService` 作为 host；
   host 只剩共享能力（会话 / run / 上下文 / thread）与控制面（stop / snapshot / resume / 活动流）。
+- 流式「建流 + 消费」抽到 `runtime/stream/turn-stream.ts`：`openTurnStream`（活动流 / 进度键 /
+  录制器 / 泵 / 心跳 / 停止订阅）与 `pipeTurnStream`（agent.stream → 实时用量 → 泵循环 → flush），
+  首轮与队列共用。
 - 非流式 `chat()`、`resumeChat` 的成功 / 再次挂起也都接同一组 finalizer；
   只剩 `resumeChat` 的失败收尾保留独立实现（不写 timeline、不级联取消，语义与首轮失败不同）。
 
