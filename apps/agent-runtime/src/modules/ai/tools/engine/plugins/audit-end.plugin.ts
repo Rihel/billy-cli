@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common'
 import { AppLogger } from '@repo/kits'
-import { serializeToolValue } from '../paginate.js'
+import { serializeToolValue } from '@repo/ai-data'
 import { ToolCallMetaStore } from '../tool.meta.js'
 import type { ToolPhaseContext, ToolPlugin } from '../tools.types.js'
 

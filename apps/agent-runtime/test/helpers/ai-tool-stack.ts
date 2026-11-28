@@ -11,13 +11,13 @@ import {
 } from '../../src/modules/ai/tools/engine/plugins/index.js'
 import { ToolCallMetaStore } from '../../src/modules/ai/tools/engine/tool.meta.js'
 import { buildToolSpecs } from '../../src/modules/ai/tools/engine/tool.class.js'
-import { systemToolClock } from '../../src/modules/ai/tools/engine/tool.clock.js'
+import { systemToolClock } from '../../src/modules/ai/tools/engine/tool.foundation.js'
 import { MemoryToolRateCounter } from './tool-kit-ports.js'
-import { ToolConfigService } from '../../src/modules/ai/tools/engine/tool.config.service.js'
+import { ToolConfigService } from '../../src/modules/ai/tools/engine/tool.config.js'
 import type {
   ToolConfigRow,
   ToolConfigSource,
-} from '../../src/modules/ai/tools/engine/tool.config.ports.js'
+} from '../../src/modules/ai/tools/engine/tool.config.js'
 import type { ToolEnvCaps, ToolSpec } from '../../src/modules/ai/tools/engine/tools.types.js'
 
 /**

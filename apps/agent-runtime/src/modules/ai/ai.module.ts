@@ -100,11 +100,11 @@ import {
   TIMELINE_REPOSITORY,
   TOOL_CONFIG_SOURCE,
   TOOL_ENV_CAPS,
-} from './tools/engine/tool.config.ports.js'
-import { ToolConfigService } from './tools/engine/tool.config.service.js'
+} from './tools/engine/tool.config.js'
+import { ToolConfigService } from './tools/engine/tool.config.js'
 import { REMOTE_TOOL_INVOKER, TOOL_CLOCK, TOOL_RATE_COUNTER } from './tools/engine/tool.ports.js'
 import { RedisToolRateCounter } from './tools/engine/tool.rate-counter.redis.js'
-import { systemToolClock } from './tools/engine/tool.clock.js'
+import { systemToolClock } from './tools/engine/tool.foundation.js'
 import { ToolCallMetaStore } from './tools/engine/tool.meta.js'
 import { ToolDiscoveryStore } from './tools/engine/tool-discovery.store.js'
 import { TaskTool } from './tools/builtin/task.tool.js'

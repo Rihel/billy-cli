@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common'
 import { buildToolSpecs, type AgentToolGroup } from './tool.class.js'
 import { ToolGateway } from './tool.gateway.js'
-import { ToolConfigService } from './tool.config.service.js'
-import { scopeAllows } from './tool.scope.js'
+import { ToolConfigService } from './tool.config.js'
+import { scopeAllows } from './tool.foundation.js'
 import { AGENT_TOOL_GROUPS, ALL_TOOLS } from './tools.types.js'
 import type {
   Tool,

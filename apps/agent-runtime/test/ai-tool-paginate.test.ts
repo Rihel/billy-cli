@@ -5,7 +5,7 @@ import {
   parsePageHandle,
   serializeToolValue,
   toModelPage,
-} from '../src/modules/ai/tools/engine/paginate.js'
+} from '@repo/ai-data'
 
 /**
  * 分页纯函数（设计 §5.6）。

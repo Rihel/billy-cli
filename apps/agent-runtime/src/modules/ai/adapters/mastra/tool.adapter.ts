@@ -1,7 +1,7 @@
 import type { ToolsInput } from '@mastra/core/agent'
 import { createTool } from '@mastra/core/tools'
 import type { RequestContext } from '@mastra/core/request-context'
-import { paginate, serializeToolValue, toModelPage } from '../../tools/engine/paginate.js'
+import { paginate, serializeToolValue, toModelPage } from '@repo/ai-data'
 import { isPagedToolValue } from '../../tools/engine/tools.types.js'
 import type { Tool, ToolLogger, Toolbox } from '../../tools/engine/tools.types.js'
 import { readEnvelope } from './context.adapter.js'

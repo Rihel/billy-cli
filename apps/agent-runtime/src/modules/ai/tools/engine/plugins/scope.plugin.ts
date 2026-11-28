@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common'
-import { scopeAllows } from '../tool.scope.js'
+import { scopeAllows } from '../tool.foundation.js'
 import type { ToolCallContext, ToolOutcome, ToolPlugin } from '../tools.types.js'
 
 /**

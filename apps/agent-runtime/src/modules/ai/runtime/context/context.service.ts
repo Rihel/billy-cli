@@ -6,7 +6,7 @@ import { getContextWindow } from 'tokenlens'
 import type { TimelineEntity } from '@repo/db'
 import { AgentConfig, type AgentConfig as AgentConfigValue } from '../../foundation/config.js'
 import { ContextTooLongError } from '../../foundation/errors.js'
-import { paginate, serializeToolValue, toModelPage } from '../../tools/engine/paginate.js'
+import { paginate, serializeToolValue, toModelPage } from '@repo/ai-data'
 import { isPagedToolValue } from '../../tools/engine/tools.types.js'
 import { TimelineRepository } from '../run/timeline.repository.js'
 

@@ -15,7 +15,7 @@ import { addCapabilityTools } from '../../tools/engine/external.tool.js'
 import { buildEnvironmentData } from '../../foundation/prompts/environment.js'
 import { renderAgentInstructions } from '../../domain/agents/instructions.js'
 import { requestedSkillsOf, requestedSkillsSection } from '../../tools/skills/requested-skills.js'
-import { skillCatalogSection } from '../../tools/skills/skill-catalog.js'
+import { skillCatalogSection } from '../../tools/skills/skill.loader.js'
 import { toRequestContext } from '../../adapters/mastra/context.adapter.js'
 import { TimelineKind, TimelineRole } from '@repo/shared'
 

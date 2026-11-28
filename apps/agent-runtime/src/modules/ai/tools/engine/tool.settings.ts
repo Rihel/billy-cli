@@ -1,7 +1,7 @@
 import type { AnyToolSpec, ToolEnvCaps, ToolLimits, ToolSettings, ToolSpec } from './tools.types.js'
 import { hintOf } from '../../foundation/secret-hint.js'
 import { toAiToolEventModels } from './tool-event.js'
-import type { ToolConfigRow } from './tool.config.ports.js'
+import type { ToolConfigRow } from './tool.config.js'
 
 /**
  * 工具配置的**合并规则**（纯函数，设计 §5.5）—— 与"读库 / 缓存"分开，可脱离 DB 单测。

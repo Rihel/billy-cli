@@ -1,4 +1,4 @@
-import { skillCatalogSection } from '../../tools/skills/skill-catalog.js'
+import { skillCatalogSection } from '../../tools/skills/skill.loader.js'
 import { Inject, Injectable, Optional } from '@nestjs/common'
 import { ModuleRef } from '@nestjs/core'
 import dedent from 'dedent'

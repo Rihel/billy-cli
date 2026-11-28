@@ -19,7 +19,7 @@ import { SkillLoader } from '../../tools/skills/skill.loader.js'
 import { ToolRegistry } from '../../tools/engine/tool.registry.js'
 import { GatewayToolCatalog } from '../../runtime/model/gateway-capability-catalog.js'
 import { renderAgentInstructions } from './instructions.js'
-import { toJsonSchema } from '../../tools/engine/tool.schema.js'
+import { toJsonSchema } from '../../tools/engine/tool.foundation.js'
 
 /**
  * Agent 装配查询服务：能力状态 + agent 清单 + 取用已装配的 Mastra 实例。

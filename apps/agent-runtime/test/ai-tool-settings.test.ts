@@ -5,7 +5,7 @@ import {
   codeDefaults,
   mergeToolSettings,
 } from '../src/modules/ai/tools/engine/tool.settings.js'
-import type { ToolConfigRow } from '../src/modules/ai/tools/engine/tool.config.ports.js'
+import type { ToolConfigRow } from '../src/modules/ai/tools/engine/tool.config.js'
 import type { ToolEnvCaps, ToolSpec } from '../src/modules/ai/tools/engine/tools.types.js'
 
 /**

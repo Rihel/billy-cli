@@ -1,7 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common'
 import type { AgentChatDto } from '@repo/shared'
 import { AgentChatService } from '../chat.service.js'
-import type { StreamResponseLike } from '../../stream/stream-response.js'
+import {
+  STREAM_END_MARKER,
+  writeSse,
+  type StreamResponseLike,
+} from '../../stream/stream-response.js'
 import { TurnWatchdog } from '../turn-watchdog.js'
 import { openTurnStream, pipeTurnStream } from '../../stream/turn-stream.js'
 import { prepareRuntime, prepareTurn } from '../turn-preparer.js'
