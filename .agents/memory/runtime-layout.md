@@ -51,3 +51,10 @@ cd apps/agent-runtime && pnpm exec vitest run test/ai-stream-e2e.test.ts
 ## 失效信号
 
 chat.service 又涨回 3.5k / runtime 根目录重新出现平铺业务文件 / 抽出的模块又把 DI 依赖塞回 chat 构造。
+
+## 工具目录
+
+`tools/engine` 是工具基础设施（DSL / 注册机 / 网关 / 插件 / 配置），25 → 19 个文件：
+`tool.foundation.ts`（时钟 / JSON Schema / caller / scope / 错误）、`tool.config.ts`（配置行 + 读取服务）。
+`ToolSeedService` 必须独立成文件，否则与 `ToolRegistry` 成环（Nest 启动期报
+`Cannot access 'ToolRegistry' before initialization`）。
