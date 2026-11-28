@@ -53,6 +53,7 @@ import { toRehydrateMessages } from '../../domain/memory/memory.rehydrate.js'
 import { AgentStreamStore } from '../stream/stream-store.service.js'
 import { AgUiEmitter } from '../stream/agui-emitter.js'
 import { replayRun, type ReplayDeps } from '../stream/replay.js'
+import type { TurnStreamDeps } from '../stream/turn-stream.js'
 import { type QueuedAckDeps } from '../queue/queued-ack.js'
 import {} from '../queue/queued-payload.js'
 import { type RunNotifyDeps } from '../run/run-notify.js'
@@ -193,6 +194,18 @@ export class AgentChatService {
 
   get cascadeStopDeps(): CascadeStopDeps {
     return { runs: this.runs, runQueue: this.runQueue ?? null, logger: this.logger }
+  }
+
+  get streamDeps(): TurnStreamDeps {
+    return {
+      runs: this.runs,
+      streams: this.streams,
+      timelines: this.timelines,
+      logger: this.logger,
+      agui: this.agui,
+      toolMetas: this.toolMetas,
+      isKnownTool: this.isKnownToolKey,
+    }
   }
 
   get queuedAckDeps(): QueuedAckDeps {

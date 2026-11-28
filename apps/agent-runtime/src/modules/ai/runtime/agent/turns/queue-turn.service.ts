@@ -4,9 +4,8 @@ import { RunStatus, type AgentChatDto, type ChatAttachmentModel } from '@repo/sh
 import { AgentChatService } from '../chat.service.js'
 import type { AgentDefinition } from '../../../domain/agents/types.js'
 import { TurnWatchdog } from '../turn-watchdog.js'
-import { TurnChunkPump, type UiChunkLike } from '../turn-chunk-pump.js'
+import { openTurnStream, pipeTurnStream } from '../../stream/turn-stream.js'
 import { STREAM_END_MARKER } from '../../stream/stream-response.js'
-import { StreamRecorder } from '../../stream/stream-recorder.js'
 import { prepareRuntime, prepareTurn } from '../turn-preparer.js'
 import { finishFailedTurn, finishSucceededTurn, finishSuspendedTurn } from '../turn-finalizer.js'
 import { classifyModelError } from '../turn-errors.js'
@@ -16,7 +15,6 @@ import { memoryHistoryOptions } from '../../../adapters/mastra/agent-memory.js'
 import { notifyRunStarted } from '../../run/run-notify.js'
 import { cascadeStop } from '../../run/cascade-stop.js'
 import { writeFallbackTitle } from '../../conversation/first-turn-title.js'
-import { createLiveUsage } from '../../run/live-usage.js'
 import { readStreamSteps, readStreamUsage } from '../../stream/stream-result.js'
 import { toUsageRecord, mergeUsage } from '../../run/usage.js'
 import { rollUpUsage } from '../../run/usage-roller.js'
@@ -221,45 +219,17 @@ export class QueueTurnService {
       })
       const { model, modelInstance, built, titlePromise } = prepared
 
-      const streamId = `${run.id}-${Date.now()}-queue`
-      await this.host.runs.setActiveStream(run.id, streamId)
-      await this.host.streams.startRun(run.id, {
-        status: RunStatus.Running,
-        stage: 'generating',
-        streamId,
-        rev: 0,
-        step: 0,
-      })
-
-      const recorder = new StreamRecorder(
-        this.host.timelines,
-        { conversationId: conversation.id, runId: run.id },
-        {
-          metas: this.host.toolMetas,
-          isKnownTool: this.host.isKnownToolKey,
-        },
-      )
-      const pump = new TurnChunkPump({
-        runId: run.id,
+      const opened = await openTurnStream(this.host.streamDeps, {
+        run,
         conversationId: conversation.id,
-        recorder,
-        agui: this.host.agui,
-        streams: this.host.streams,
-        runs: this.host.runs,
-        logger: this.host.logger,
+        streamIdSuffix: '-queue',
+        watchdog,
+        abortSignal: abort.signal,
+        onStop: () => abort.abort(),
         messageIdRef,
-        onFirstToken: () => watchdog.markFirstTokenSeen(),
       })
-      watchdog.startHeartbeat()
-
-      try {
-        unsubscribeStop = await this.host.streams.subscribeStop(run.id, () => abort.abort())
-      } catch (error) {
-        this.host.logger.warn('ai.stream.stop_subscribe_failed', {
-          runId: run.id,
-          reason: error instanceof Error ? error.message : String(error),
-        })
-      }
+      const { recorder, pump } = opened
+      unsubscribeStop = opened.unsubscribeStop
 
       // 先把"这一轮的身份"写进输出记录：续流连接的第一块就能拿到 runId（含来源）
       await emit({
@@ -294,35 +264,33 @@ export class QueueTurnService {
       const agent = this.host.requireMastra().getAgent(definition.key)
 
       watchdog.armFirstToken()
-      const output = await agent.stream(built.messages as never, {
-        maxSteps: AGENT_MAX_STEPS,
-        toolCallConcurrency: AGENT_TOOL_CONCURRENCY,
-        abortSignal: abort.signal,
-        requestContext,
-        memory: {
-          ...memoryThread,
-          options: memoryHistoryOptions(built.snapshot.windowTokens),
+      const { output } = await pipeTurnStream(this.host.streamDeps, {
+        agent,
+        messages: built.messages,
+        startedAt,
+        streamOptions: {
+          maxSteps: AGENT_MAX_STEPS,
+          toolCallConcurrency: AGENT_TOOL_CONCURRENCY,
+          abortSignal: abort.signal,
+          requestContext,
+          memory: {
+            ...memoryThread,
+            options: memoryHistoryOptions(built.snapshot.windowTokens),
+          },
+          savePerStep: true,
+          model: modelInstance.mastraInstance as never,
+          runId: run.engineRunId,
+          closeOnSuspend: true,
+          prepareStep: this.host.buildPrepareStep(built.snapshot.windowTokens),
         },
-        savePerStep: true,
-        model: modelInstance.mastraInstance as never,
-        runId: run.engineRunId,
-        closeOnSuspend: true,
-        prepareStep: this.host.buildPrepareStep(built.snapshot.windowTokens),
+        run,
+        conversationId: conversation.id,
+        recorder,
+        pump,
+        messageIdRef,
+        abortSignal: abort.signal,
+        watchdog,
       })
-      const uiStream = createLiveUsage({ runId: run.id, startedAt }).wrap(output)
-      const reader = (uiStream as unknown as ReadableStream<UiChunkLike>).getReader()
-      for (;;) {
-        const next = await reader.read()
-        if (next.done) break
-        await pump.consume(next.value)
-        if (pump.suspended) break
-      }
-
-      if (abort.signal.aborted) {
-        await recorder.flushPending()
-        throw new Error(watchdog.timedOut ? 'first_token_timeout' : 'stream_aborted_by_user')
-      }
-      await recorder.flushPending()
 
       if (pump.suspended) {
         const suspendSteps = (await readStreamSteps(output)) as unknown as StepLike[]
