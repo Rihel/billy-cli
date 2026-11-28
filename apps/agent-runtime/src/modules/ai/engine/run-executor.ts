@@ -4,6 +4,9 @@ import { RunStatus, type AgentRunSnapshotModel, type AgentRunStopResultModel } f
 import type { RunEntity } from '@repo/db'
 import { AgentConfig, type AgentConfig as AgentConfigValue } from '../foundation/config.js'
 import { AgentChatService } from '../runtime/agent/chat.service.js'
+import { StreamTurnService } from '../runtime/agent/turns/stream-turn.service.js'
+import { ResumeTurnService } from '../runtime/agent/turns/resume-turn.service.js'
+import { ChatTurnService } from '../runtime/agent/turns/chat-turn.service.js'
 import { RunRepository } from '../runtime/run/run.repository.js'
 import {
   UI_STREAM_HEADERS,
@@ -55,6 +58,10 @@ export class RunExecutor {
     @Optional() @Inject(AgentConfig) private readonly config?: AgentConfigValue,
     @Optional() @Inject(AppLogger) private readonly logger?: AppLogger,
     @Optional() @Inject(EngineTelemetry) private readonly telemetry?: EngineTelemetry,
+    // 首轮流式入口：chat.service 已把它拆出去；手工构造（测试）可缺省
+    @Optional() @Inject(StreamTurnService) private readonly streamTurn?: StreamTurnService,
+    @Optional() @Inject(ResumeTurnService) private readonly resumeTurn?: ResumeTurnService,
+    @Optional() @Inject(ChatTurnService) private readonly chatTurn?: ChatTurnService,
   ) {}
 
   /** 本进程内活跃 run（指标与卡死排查） */
@@ -62,7 +69,8 @@ export class RunExecutor {
 
   /** 非流式一轮（保持旧入口语义） */
   startOnce(caller: EngineCaller, command: StartRunCommand) {
-    return this.chat.chat(caller.id, command.input, caller.isAdmin)
+    if (!this.chatTurn) throw engineError('engine_internal', 'ChatTurnService 未注入')
+    return this.chatTurn.chat(caller.id, command.input, caller.isAdmin)
   }
 
   /** 流式一轮：v2 走 RunExecution，v1 直写 response */
@@ -72,7 +80,8 @@ export class RunExecutor {
     response: StreamResponseLike,
   ): Promise<void> {
     if (!this.config?.engineV2) {
-      return this.chat.chatStream(
+      if (!this.streamTurn) throw engineError('engine_internal', 'StreamTurnService 未注入')
+      return this.streamTurn.chatStream(
         caller.id,
         command.input,
         response,
@@ -91,7 +100,8 @@ export class RunExecutor {
     response: StreamResponseLike,
   ): Promise<void> {
     if (!this.config?.engineV2) {
-      return this.chat.resumeChat(
+      if (!this.resumeTurn) throw engineError('engine_internal', 'ResumeTurnService 未注入')
+      return this.resumeTurn.resumeChat(
         caller.id,
         command.input,
         response,
@@ -107,7 +117,8 @@ export class RunExecutor {
   async start(caller: EngineCaller, command: StartRunCommand): Promise<RunExecution> {
     const sink = new RunEventSink()
     const created = this.deferredRef()
-    const task = this.chat.chatStream(
+    if (!this.streamTurn) throw engineError('engine_internal', 'StreamTurnService 未注入')
+    const task = this.streamTurn.chatStream(
       caller.id,
       command.input,
       sink,
@@ -131,7 +142,8 @@ export class RunExecutor {
   async resume(caller: EngineCaller, command: ResumeRunCommand): Promise<RunExecution> {
     const sink = new RunEventSink()
     const created = this.deferredRef()
-    const task = this.chat.resumeChat(
+    if (!this.resumeTurn) throw engineError('engine_internal', 'ResumeTurnService 未注入')
+    const task = this.resumeTurn.resumeChat(
       caller.id,
       command.input,
       sink,

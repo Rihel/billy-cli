@@ -26,6 +26,7 @@ import { RunSubAgentTool } from '../src/modules/ai/tools/builtin/subagent.tool.j
 import { PlannerStore, PlannerTools } from '../src/modules/ai/tools/builtin/planner/index.js'
 import { ToolEventDemoTool } from '../src/modules/ai/tools/builtin/tool-event-testkit.js'
 import { AgentChatService } from '../src/modules/ai/runtime/agent/chat.service.js'
+import { StreamTurnService } from '../src/modules/ai/runtime/agent/turns/stream-turn.service.js'
 import { AgentRunner } from '../src/modules/ai/runtime/agent/agent-runner.js'
 import { AgentTitleService } from '../src/modules/ai/runtime/conversation/title.service.js'
 import { AgentConversationService } from '../src/modules/ai/runtime/conversation/conversation.service.js'
@@ -97,6 +98,7 @@ let db: Db
 let redis: RedisStore
 let mock: MockModelServer
 let chat: AgentChatService
+let streamTurn: StreamTurnService
 let conversations: AgentConversationService
 let timelines: TimelineRepository
 let http: Server
@@ -259,6 +261,7 @@ beforeAll(async () => {
     prompts,
     new AgentTitleService(prompts, silentLogger),
   )
+  streamTurn = new StreamTurnService(chat)
 
   http = createServer((req, res) => {
     const chunks: Buffer[] = []
@@ -268,7 +271,7 @@ beforeAll(async () => {
         string,
         unknown
       >
-      void chat.chatStream(USER, body as never, res).catch((_error: unknown) => {
+      void streamTurn.chatStream(USER, body as never, res).catch((_error: unknown) => {
         if (!res.writableEnded) res.statusCode = 500
         res.end()
       })

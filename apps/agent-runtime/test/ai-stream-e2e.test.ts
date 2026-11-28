@@ -16,6 +16,9 @@ import { RunSubAgentTool } from '../src/modules/ai/tools/builtin/subagent.tool.j
 import { PlannerStore, PlannerTools } from '../src/modules/ai/tools/builtin/planner/index.js'
 import { AgentRunner } from '../src/modules/ai/runtime/agent/agent-runner.js'
 import { AgentChatService } from '../src/modules/ai/runtime/agent/chat.service.js'
+import { ChatTurnService } from '../src/modules/ai/runtime/agent/turns/chat-turn.service.js'
+import { StreamTurnService } from '../src/modules/ai/runtime/agent/turns/stream-turn.service.js'
+import { ResumeTurnService } from '../src/modules/ai/runtime/agent/turns/resume-turn.service.js'
 import { STREAM_END_MARKER } from '../src/modules/ai/runtime/stream/stream-response.js'
 import { toMastraSkills } from '../src/modules/ai/adapters/mastra/skill.adapter.js'
 import { toMastraTools } from '../src/modules/ai/adapters/mastra/tool.adapter.js'
@@ -107,6 +110,9 @@ let mainPubSub: PubSub
 let streamStore: AgentStreamStore
 let mock: MockModelServer
 let chat: AgentChatService
+let chatTurn: ChatTurnService
+let streamTurn: StreamTurnService
+let resumeTurn: ResumeTurnService
 let mastra: Awaited<ReturnType<typeof createMastra>>
 let conversations: AgentConversationService
 let runs: RunRepository
@@ -333,6 +339,9 @@ beforeAll(async () => {
     createPromptEngine(),
     new AgentTitleService(createPromptEngine(), silentLogger),
   )
+  chatTurn = new ChatTurnService(chat)
+  streamTurn = new StreamTurnService(chat)
+  resumeTurn = new ResumeTurnService(chat)
 
   // 真 HTTP 服务：让 `pipeUIMessageStreamToResponse` 走真实的 ServerResponse
   http = createServer((req, res) => {
@@ -345,8 +354,8 @@ beforeAll(async () => {
       >
       const run =
         req.url === '/chat/resume'
-          ? chat.resumeChat(USER, body as never, res)
-          : chat.chatStream(USER, body as never, res)
+          ? resumeTurn.resumeChat(USER, body as never, res)
+          : streamTurn.chatStream(USER, body as never, res)
       void run.catch((error: unknown) => {
         serverErrors.push(error)
         if (!res.writableEnded) res.statusCode = 500
@@ -1259,7 +1268,7 @@ describe('流式链路端到端（mock 模型 + 真实 DB + 真实 Redis）', ()
     const conversation = await conversations.create(USER, {})
     createdConversationIds.push(conversation.id)
 
-    const result = await chat.chat(USER, {
+    const result = await chatTurn.chat(USER, {
       conversationId: conversation.id,
       message: '带 requestId 的一轮',
       requestId: 'req_test_1',

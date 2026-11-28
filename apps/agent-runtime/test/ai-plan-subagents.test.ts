@@ -28,6 +28,7 @@ import { ToolRegistry } from '../src/modules/ai/tools/engine/tool.registry.js'
 import { TOOL_KEYS } from '../src/modules/ai/tools/engine/tool-keys.js'
 import { toPlanPayload } from '../src/modules/ai/runtime/common/plan.protocol.js'
 import { AgentChatService } from '../src/modules/ai/runtime/agent/chat.service.js'
+import { ChatTurnService } from '../src/modules/ai/runtime/agent/turns/chat-turn.service.js'
 import { AgentRunner } from '../src/modules/ai/runtime/agent/agent-runner.js'
 import { AgentConversationService } from '../src/modules/ai/runtime/conversation/conversation.service.js'
 import { AgentRunService } from '../src/modules/ai/runtime/run/run.service.js'
@@ -174,8 +175,8 @@ describe('规划能力（规划工具组 + plan 事件）', () => {
   })
 
   it('① 首次创建：模型调 plan-create → plan 事件（payload 含 goal/tasks/revision=1）', async () => {
-    const { chat, conversations } = await stack()
-    const result = await chat.chat(USER, { message: '帮我把待办整理成周报' })
+    const { chatTurn, conversations } = await stack()
+    const result = await chatTurn.chat(USER, { message: '帮我把待办整理成周报' })
     expect(result.status).toBe(RunStatus.Succeeded)
     expect(result.toolCallCount).toBe(1)
 
@@ -197,9 +198,9 @@ describe('规划能力（规划工具组 + plan 事件）', () => {
   }, 30_000)
 
   it('② 增量序列：complete t1 → create 追加 t3 → delete t2；每步落一条 plan 事件且 revision 递增', async () => {
-    const { chat } = await stack()
-    const first = await chat.chat(USER, { message: '把待办整理成周报' })
-    const second = await chat.chat(USER, {
+    const { chatTurn } = await stack()
+    const first = await chatTurn.chat(USER, { message: '把待办整理成周报' })
+    const second = await chatTurn.chat(USER, {
       conversationId: first.conversationId,
       message: `按新口径再来一版 ${MOCK_PLAN_OVERWRITE_MARKER}`,
     })
@@ -251,9 +252,9 @@ describe('规划能力（规划工具组 + plan 事件）', () => {
   }, 30_000)
 
   it('③ 同一轮内串行读改写：第二次调用读到第一次新增的 r2（revision=1 → 2）', async () => {
-    const { chat } = await stack()
+    const { chatTurn } = await stack()
     // 全新会话：这一轮本身就是首次创建 —— 第一次是 revision=1，第二次必须是 2
-    const result = await chat.chat(USER, {
+    const result = await chatTurn.chat(USER, {
       message: `一口气把清单写两版 ${MOCK_PLAN_REACT_MARKER}`,
     })
     expect(result.status).toBe(RunStatus.Succeeded)
@@ -620,8 +621,8 @@ describe('子 agent（core bean + 运行期动态创建）', () => {
   }, 30_000)
 
   it('端到端：模型创建子助手 → 父子 run 各自入库，明细完整，消耗汇总进父', async () => {
-    const { chat, conversations, timelines, runs } = await stack()
-    const result = await chat.chat(USER, { message: `帮我统计一下 ${MOCK_DELEGATE_MARKER}` })
+    const { chatTurn, conversations, timelines, runs } = await stack()
+    const result = await chatTurn.chat(USER, { message: `帮我统计一下 ${MOCK_DELEGATE_MARKER}` })
     expect(result.status).toBe(RunStatus.Succeeded)
 
     // ① 父 run：只有根 run 才算"一轮"，工具调用与结果都在父的时间线里
@@ -742,9 +743,9 @@ describe('子 agent（core bean + 运行期动态创建）', () => {
   }, 30_000)
 
   it('子 agent 那一轮真的拿到了工具（模型请求里的 tools 不含委派工具）', async () => {
-    const { chat, runs, timelines } = await stack()
+    const { chatTurn, runs, timelines } = await stack()
     const before = mock.requests.length
-    const result = await chat.chat(USER, { message: `再来一次统计 ${MOCK_DELEGATE_MARKER}` })
+    const result = await chatTurn.chat(USER, { message: `再来一次统计 ${MOCK_DELEGATE_MARKER}` })
     expect(result.status).toBe(RunStatus.Succeeded)
 
     // 子 agent 的请求：system 是主 agent 现写的提示词；tools 有运行时能力、没有 run-sub-agent
@@ -795,8 +796,8 @@ describe('子 agent（core bean + 运行期动态创建）', () => {
   }, 30_000)
 
   it('幂等：同一 toolCallId 重放 → 复用上次结论，不重跑也不重复扣费', async () => {
-    const { chat, runs, conversations, runner, timelines } = await stack()
-    const result = await chat.chat(USER, { message: `幂等验证 ${MOCK_DELEGATE_MARKER}` })
+    const { chatTurn, runs, conversations, runner, timelines } = await stack()
+    const result = await chatTurn.chat(USER, { message: `幂等验证 ${MOCK_DELEGATE_MARKER}` })
     const page = await timelines.list({ conversationId: result.conversationId, page: 1, size: 200 })
     const child = (await runs.listChildren(result.runId))[0]!
     // 异步子 agent：先等它跑完再重放，否则会撞上 running 分支（全量并发时偶发）
@@ -823,8 +824,8 @@ describe('子 agent（core bean + 运行期动态创建）', () => {
   }, 30_000)
 
   it('中断的子 run 在同一 toolCallId 重放时原地重启，不再撞唯一键', async () => {
-    const { chat, runs, conversations, runner } = await stack()
-    const result = await chat.chat(USER, { message: `中断恢复 ${MOCK_DELEGATE_MARKER}` })
+    const { chatTurn, runs, conversations, runner } = await stack()
+    const result = await chatTurn.chat(USER, { message: `中断恢复 ${MOCK_DELEGATE_MARKER}` })
     const child = (await runs.listChildren(result.runId))[0]!
     await waitChildTerminal(runs, child.id)
     const conversation = await conversations.detail(USER, { conversationId: result.conversationId })
@@ -850,8 +851,8 @@ describe('子 agent（core bean + 运行期动态创建）', () => {
   }, 30_000)
 
   it('审计视角：根 / 子分属不同会话，run/detail 仍能拼出父子树，且越权访问被拒', async () => {
-    const { chat, runService } = await stack()
-    const result = await chat.chat(USER, { message: `审计验证 ${MOCK_DELEGATE_MARKER}` })
+    const { chatTurn, runService } = await stack()
+    const result = await chatTurn.chat(USER, { message: `审计验证 ${MOCK_DELEGATE_MARKER}` })
 
     const page = await runService.list(USER, {
       conversationId: result.conversationId,
@@ -902,8 +903,8 @@ describe('子 agent（core bean + 运行期动态创建）', () => {
   }, 30_000)
 
   it('配额与深度：不抛异常炸整轮，而是把原因作为工具结论交回模型', async () => {
-    const { chat, runs, conversations, runner } = await stack()
-    const result = await chat.chat(USER, { message: `配额验证 ${MOCK_DELEGATE_MARKER}` })
+    const { chatTurn, runs, conversations, runner } = await stack()
+    const result = await chatTurn.chat(USER, { message: `配额验证 ${MOCK_DELEGATE_MARKER}` })
     const conversation = await conversations.detail(USER, { conversationId: result.conversationId })
     const base = {
       name: MOCK_SUBAGENT_NAME,
@@ -936,6 +937,7 @@ let mock: MockModelServer
 let db: Db
 let stackPromise: Promise<{
   chat: AgentChatService
+  chatTurn: ChatTurnService
   conversations: AgentConversationService
   timelines: TimelineRepository
   runs: RunRepository
@@ -995,7 +997,7 @@ const runtimeEnvelope = (conversationId: string, parentRunId: string): AgentRunt
 /**
  * 等子 run 进入终态。
  *
- * 异步子 agent：`chat.chat()` 返回时子 run 可能还在跑（幂等 / 恢复用例需要它先跑完）。
+ * 异步子 agent：`chatTurn.chat()` 返回时子 run 可能还在跑（幂等 / 恢复用例需要它先跑完）。
  * 单文件跑时 mock 快、通常已终态；全量并发时会偶发 running —— 不能靠时机断言。
  */
 const waitChildTerminal = async (
@@ -1149,9 +1151,10 @@ const buildStack = async () => {
     createPromptEngine(),
     new AgentTitleService(createPromptEngine(), silentLogger),
   )
+  const chatTurn = new ChatTurnService(chat)
 
   const runService = new AgentRunService(runs, conversations)
-  return { chat, conversations, timelines, runs, runner, runService, toolRegistry }
+  return { chat, chatTurn, conversations, timelines, runs, runner, runService, toolRegistry }
 }
 
 beforeAll(async () => {
@@ -1163,7 +1166,7 @@ afterAll(async () => {
   setAuditUserProvider(undefined)
   if (stackPromise) {
     /**
-     * 清理这次跑出来的数据：本文件用例多、会话是 `chat.chat()` 直连建的，**没有逐个登记 id**，
+     * 清理这次跑出来的数据：本文件用例多、会话是 `chatTurn.chat()` 直连建的，**没有逐个登记 id**，
      * 所以按测试用户整批删。不清理的代价很实在：`DB_URL` 指向哪个库就往哪儿写 ——
      * 开发机上就是开发库，跑一次就多一堆"看着像真会话"的假数据（还会出现在会话页侧栏里）。
      */

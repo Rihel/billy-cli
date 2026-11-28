@@ -1,7 +1,7 @@
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common'
 import { AppLogger } from '@repo/kits'
 import { RunStatus } from '@repo/shared'
-import { AgentChatService } from '../agent/chat.service.js'
+import { QueueTurnService } from '../agent/turns/queue-turn.service.js'
 import { ConversationBusyError } from '../../foundation/errors.js'
 import { ConversationRunQueue } from './run-queue.service.js'
 import { RunRepository } from '../run/run.repository.js'
@@ -23,7 +23,7 @@ const TERMINAL = new Set<string>([
  * 它只做三件事（设计 `docs/design/async-subagent.md` §4）：
  * 1. 找有 `queued` 项的会话；
  * 2. 会话空闲时原子取队首（`priority` 升序，用户 0 优先于子 agent 1）；
- * 3. 把队首交给 `AgentChatService.startQueuedTurn` 起一轮，跑完把队列项收尾。
+ * 3. 把队首交给 `QueueTurnService.startQueuedTurn` 起一轮，跑完把队列项收尾。
  *
  * 为什么是"轮询 + 原子 claim"而不是"事件直达"：入队可能发生在别的副本 / 进程重启前后，
  * 事件会丢；队列本身在 Postgres 里，轮询是**幂等**的兜底。`claimNext` 用 Redis 锁 +
@@ -39,7 +39,7 @@ export class ConversationRunQueueDispatcher implements OnModuleInit, OnModuleDes
   constructor(
     @Inject(ConversationRunQueue) private readonly queue: ConversationRunQueue,
     @Inject(RunRepository) private readonly runs: RunRepository,
-    @Inject(AgentChatService) private readonly chat: AgentChatService,
+    @Inject(QueueTurnService) private readonly queueTurn: QueueTurnService,
     @Inject(AppLogger) private readonly logger: AppLogger,
   ) {}
 
@@ -133,7 +133,7 @@ export class ConversationRunQueueDispatcher implements OnModuleInit, OnModuleDes
     try {
       // run 先以 pending 建出来，但**只有把队列项从 dispatching 抢成 started 成功，才允许起跑**。
       // 抢不到说明这一项刚被取消 / 删会话 / 换手：startQueuedTurn 会把 pending run 立刻取消。
-      const handle = await this.chat.startQueuedTurn(item, (runId) =>
+      const handle = await this.queueTurn.startQueuedTurn(item, (runId) =>
         this.queue.markStarted(item.id, runId),
       )
       if (!handle) {

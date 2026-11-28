@@ -14,6 +14,7 @@ import { PlannerStore, PlannerTools } from '../src/modules/ai/tools/builtin/plan
 import { createPromptEngine } from '../src/modules/ai/foundation/prompts/index.js'
 import { AgentTitleService } from '../src/modules/ai/runtime/conversation/title.service.js'
 import { AgentChatService } from '../src/modules/ai/runtime/agent/chat.service.js'
+import { StreamTurnService } from '../src/modules/ai/runtime/agent/turns/stream-turn.service.js'
 import { AgentConversationService } from '../src/modules/ai/runtime/conversation/conversation.service.js'
 import { ConversationRepository } from '../src/modules/ai/runtime/conversation/conversation.repository.js'
 import { ContextService } from '../src/modules/ai/runtime/context/context.service.js'
@@ -67,6 +68,7 @@ let db: Db
 let redis: RedisStore
 let mock: MockModelServer
 let chat: AgentChatService
+let streamTurn: StreamTurnService
 let conversations: AgentConversationService
 let runs: RunRepository
 let timelines: TimelineRepository
@@ -216,6 +218,7 @@ beforeAll(async () => {
     createPromptEngine(),
     new AgentTitleService(createPromptEngine(), silentLogger),
   )
+  streamTurn = new StreamTurnService(chat)
 
   http = createServer((req, res) => {
     const chunks: Buffer[] = []
@@ -225,7 +228,7 @@ beforeAll(async () => {
         string,
         unknown
       >
-      void chat.chatStream(USER, body as never, res).catch(() => {
+      void streamTurn.chatStream(USER, body as never, res).catch(() => {
         if (!res.writableEnded) res.statusCode = 500
         res.end()
       })

@@ -6,6 +6,10 @@ import { WorkspaceServiceClient } from '@repo/internal-sdk'
 import { AgentInternalController } from './api/agent-internal.controller.js'
 import { RunExecutor } from './engine/run-executor.js'
 import { EngineTelemetry } from './engine/engine-telemetry.js'
+import { StreamTurnService } from './runtime/agent/turns/stream-turn.service.js'
+import { QueueTurnService } from './runtime/agent/turns/queue-turn.service.js'
+import { ResumeTurnService } from './runtime/agent/turns/resume-turn.service.js'
+import { ChatTurnService } from './runtime/agent/turns/chat-turn.service.js'
 import { AskUserQuestionsApprovalPort } from './engine/adapters/approval.port.js'
 import { ContextAssemblerAdapter } from './engine/adapters/context.assembler.js'
 import { MastraAgentLoop } from './engine/adapters/loop.adapter.js'
@@ -424,6 +428,10 @@ let warnedMissingEnvelope = false
     ChatAttachmentService,
     AttachmentKeyPolicy,
     AgentChatService,
+    StreamTurnService,
+    QueueTurnService,
+    ResumeTurnService,
+    ChatTurnService,
     RunExecutor,
     EngineTelemetry,
     // ── 引擎能力接缝：适配器 + 端口 token（执行体只认端口）──

@@ -26,6 +26,8 @@ import { RunSubAgentTool } from '../src/modules/ai/tools/builtin/subagent.tool.j
 import { PlannerStore, PlannerTools } from '../src/modules/ai/tools/builtin/planner/index.js'
 import { AgentRunner } from '../src/modules/ai/runtime/agent/agent-runner.js'
 import { AgentChatService } from '../src/modules/ai/runtime/agent/chat.service.js'
+import { StreamTurnService } from '../src/modules/ai/runtime/agent/turns/stream-turn.service.js'
+import { QueueTurnService } from '../src/modules/ai/runtime/agent/turns/queue-turn.service.js'
 import type { StreamResponseLike } from '../src/modules/ai/runtime/stream/stream-response.js'
 import { AgentConversationService } from '../src/modules/ai/runtime/conversation/conversation.service.js'
 import { ConversationRepository } from '../src/modules/ai/runtime/conversation/conversation.repository.js'
@@ -96,6 +98,7 @@ let redis: RedisStore
 let pubsub: PubSub
 let mock: MockModelServer
 let chat: AgentChatService
+let streamTurn: StreamTurnService
 let conversations: AgentConversationService
 let conversationRepo: ConversationRepository
 let runs: RunRepository
@@ -268,7 +271,13 @@ beforeAll(async () => {
     queue,
     runEventsStub as never,
   )
-  dispatcher = new ConversationRunQueueDispatcher(queue, runs, chat, silentLogger)
+  streamTurn = new StreamTurnService(chat)
+  dispatcher = new ConversationRunQueueDispatcher(
+    queue,
+    runs,
+    new QueueTurnService(chat),
+    silentLogger,
+  )
   setAuditUserProvider(() => USER)
 })
 
@@ -523,7 +532,11 @@ describe('异步子 agent 唤醒 dispatcher（真实 DB + 假模型）', () => {
     const activeRunId = await seedActiveRun(conversationId)
 
     const response = fakeResponse()
-    await chat.chatStream(USER, { conversationId, message: '排队中的用户消息' } as never, response)
+    await streamTurn.chatStream(
+      USER,
+      { conversationId, message: '排队中的用户消息' } as never,
+      response,
+    )
     const sse = response.chunks.join('')
     const facts = chunksOf(sse)
     expect(facts.find((chunk) => chunk.type === 'data-queue')?.data?.queued).toBe(true)

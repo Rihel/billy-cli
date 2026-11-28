@@ -21,7 +21,16 @@ const makeChat = () =>
 describe('RunExecutor', () => {
   it('非流式：把命令里的输入与调用方身份透传给执行服务', async () => {
     const chat = makeChat()
-    const executor = new RunExecutor(chat)
+    const executor = new RunExecutor(
+      chat,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      chat as never,
+      chat as never,
+      chat as never,
+    )
     await executor.startOnce(caller, { type: 'start', input })
     expect((chat as never as { chat: ReturnType<typeof vi.fn> }).chat).toHaveBeenCalledWith(
       'user_1',
@@ -32,7 +41,16 @@ describe('RunExecutor', () => {
 
   it('流式：透传 clientId', async () => {
     const chat = makeChat()
-    const executor = new RunExecutor(chat)
+    const executor = new RunExecutor(
+      chat,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      chat as never,
+      chat as never,
+      chat as never,
+    )
     await executor.startStream(caller, { type: 'start', input, clientId: 'client_1' }, response)
     expect(
       (chat as never as { chatStream: ReturnType<typeof vi.fn> }).chatStream,
@@ -41,7 +59,16 @@ describe('RunExecutor', () => {
 
   it('续跑、停止、快照、重连都走同一条命令入口', async () => {
     const chat = makeChat()
-    const executor = new RunExecutor(chat)
+    const executor = new RunExecutor(
+      chat,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      chat as never,
+      chat as never,
+      chat as never,
+    )
     const resume = { runId: 'run_1' } as never
     await executor.resumeStream(
       caller,

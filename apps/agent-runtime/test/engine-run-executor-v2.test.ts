@@ -57,7 +57,15 @@ const collect = async (events: AsyncIterable<EngineStreamEvent>): Promise<Engine
 
 describe('RunExecutor v2（RunExecution 事件流）', () => {
   it('start 返回执行句柄：事件可迭代、结果是 run 终态', async () => {
-    const executor = new RunExecutor(makeChat(), makeRuns('succeeded'), { engineV2: true } as never)
+    const chat = makeChat()
+    const executor = new RunExecutor(
+      chat,
+      makeRuns('succeeded'),
+      { engineV2: true } as never,
+      undefined,
+      undefined,
+      chat as never,
+    )
     const execution = await executor.start(caller, { type: 'start', input })
 
     expect(execution.runId).toBe('run_1')
@@ -87,9 +95,17 @@ describe('RunExecutor v2（RunExecution 事件流）', () => {
       ['interrupted', 'failed', 'interrupted'],
     ]
     for (const [status, expected, stopReason] of cases) {
-      const executor = new RunExecutor(makeChat(), makeRuns(status), {
-        engineV2: true,
-      } as never)
+      const chat = makeChat()
+      const executor = new RunExecutor(
+        chat,
+        makeRuns(status),
+        {
+          engineV2: true,
+        } as never,
+        undefined,
+        undefined,
+        chat as never,
+      )
       const execution = await executor.start(caller, { type: 'start', input })
       await collect(execution.events)
       const outcome = await execution.result
@@ -104,7 +120,14 @@ describe('RunExecutor v2（RunExecution 事件流）', () => {
         throw new ConversationNotFoundError('conv_1')
       }),
     } as never
-    const executor = new RunExecutor(chat, makeRuns('failed'), { engineV2: true } as never)
+    const executor = new RunExecutor(
+      chat,
+      makeRuns('failed'),
+      { engineV2: true } as never,
+      undefined,
+      undefined,
+      chat as never,
+    )
     await expect(executor.start(caller, { type: 'start', input })).rejects.toMatchObject({
       code: AppErrorCodes.ConversationNotFound,
     })
@@ -112,7 +135,14 @@ describe('RunExecutor v2（RunExecution 事件流）', () => {
 
   it('engineV2=false 时退回直写路径（行为与旧入口一致）', async () => {
     const chat = { chatStream: vi.fn(async () => undefined) } as never
-    const executor = new RunExecutor(chat, makeRuns('succeeded'), { engineV2: false } as never)
+    const executor = new RunExecutor(
+      chat,
+      makeRuns('succeeded'),
+      { engineV2: false } as never,
+      undefined,
+      undefined,
+      chat as never,
+    )
     const response = {} as never
     await executor.startStream(caller, { type: 'start', input }, response)
     expect(

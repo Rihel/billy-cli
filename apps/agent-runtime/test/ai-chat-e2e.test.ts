@@ -19,6 +19,7 @@ import {
 } from '../src/modules/ai/tools/engine/call-reason.js'
 import { AgentRunner } from '../src/modules/ai/runtime/agent/agent-runner.js'
 import { AgentChatService } from '../src/modules/ai/runtime/agent/chat.service.js'
+import { ChatTurnService } from '../src/modules/ai/runtime/agent/turns/chat-turn.service.js'
 import { MemoryRepository } from '../src/modules/ai/domain/memory/memory.repository.js'
 import { MemoryService } from '../src/modules/ai/domain/memory/memory.service.js'
 import { MemoryExtractorService } from '../src/modules/ai/domain/memory/memory.extractor.service.js'
@@ -67,6 +68,7 @@ const silentLogger = {
 let db: Db
 let mock: MockModelServer
 let chat: AgentChatService
+let chatTurn: ChatTurnService
 let conversations: AgentConversationService
 let conversationRepo: ConversationRepository
 let runs: RunRepository
@@ -214,6 +216,7 @@ beforeAll(async () => {
       silentLogger as never,
     ),
   )
+  chatTurn = new ChatTurnService(chat)
 
   setAuditUserProvider(() => USER)
 })
@@ -248,7 +251,7 @@ afterAll(async () => {
 
 describe('对话链路端到端（mock 模型 + 真实数据库）', () => {
   it('一轮问答：工具被真实调用、入参出参完整落库、消耗与统计收尾', async () => {
-    const result = await chat.chat(USER, { message: '帮我看看最近有哪些待办' })
+    const result = await chatTurn.chat(USER, { message: '帮我看看最近有哪些待办' })
     createdConversationIds.push(result.conversationId)
 
     // 1) 收尾结果
@@ -324,7 +327,7 @@ describe('对话链路端到端（mock 模型 + 真实数据库）', () => {
    * 于是它产出的段落永远没有 id（与升级前的老行同病），去重只能整套放弃。
    */
   it('非流式路径的文本 / 推理行也带 part id', async () => {
-    const result = await chat.chat(USER, { message: '帮我看看最近有哪些待办' })
+    const result = await chatTurn.chat(USER, { message: '帮我看看最近有哪些待办' })
     createdConversationIds.push(result.conversationId)
 
     const page = await timelines.list({ conversationId: result.conversationId, page: 1, size: 200 })
@@ -341,7 +344,7 @@ describe('对话链路端到端（mock 模型 + 真实数据库）', () => {
   })
 
   it('同一会话并发：已有进行中的一轮 → 3306（真相在数据库的唯一索引）', async () => {
-    const first = await chat.chat(USER, { message: '第一轮' })
+    const first = await chatTurn.chat(USER, { message: '第一轮' })
     createdConversationIds.push(first.conversationId)
 
     // 手动插一条"进行中"的运行，模拟另一路请求已在跑
@@ -352,7 +355,7 @@ describe('对话链路端到端（mock 模型 + 真实数据库）', () => {
     })
 
     await expect(
-      chat.chat(USER, { conversationId: first.conversationId, message: '第二轮' }),
+      chatTurn.chat(USER, { conversationId: first.conversationId, message: '第二轮' }),
     ).rejects.toMatchObject({ code: AppErrorCodes.ConversationBusy })
 
     // 收尾这条占位运行，避免影响后续断言
@@ -360,9 +363,9 @@ describe('对话链路端到端（mock 模型 + 真实数据库）', () => {
   })
 
   it('会话第 2 轮：历史被带进上下文（模型确实收到了上一轮内容）', async () => {
-    const first = await chat.chat(USER, { message: '记住：我叫小王' })
+    const first = await chatTurn.chat(USER, { message: '记住：我叫小王' })
     createdConversationIds.push(first.conversationId)
-    await chat.chat(USER, { conversationId: first.conversationId, message: '我叫什么？' })
+    await chatTurn.chat(USER, { conversationId: first.conversationId, message: '我叫什么？' })
 
     // 最后一次模型请求里应当包含第一轮的用户消息（上下文真的带上了）
     const lastRequest = mock.requests.at(-1)!
@@ -396,7 +399,7 @@ describe('对话链路端到端（mock 模型 + 真实数据库）', () => {
 
   it('首轮一开始就并行起名：≤10 字，且与当前 agent 上下文**完全隔离**', async () => {
     const before = mock.requests.length
-    const result = await chat.chat(USER, { message: '帮我看看最近有哪些待办' })
+    const result = await chatTurn.chat(USER, { message: '帮我看看最近有哪些待办' })
     createdConversationIds.push(result.conversationId)
 
     // 1) 标题来自那次命名调用（首条消息截出来那版只是兜底，被模型名覆盖）
@@ -423,11 +426,11 @@ describe('对话链路端到端（mock 模型 + 真实数据库）', () => {
   })
 
   it('用户改过名之后：第二轮结束时不再重命名（人工名字不会被后台冲掉）', async () => {
-    const first = await chat.chat(USER, { message: '记住：我叫小王' })
+    const first = await chatTurn.chat(USER, { message: '记住：我叫小王' })
     createdConversationIds.push(first.conversationId)
     await conversations.rename(USER, { conversationId: first.conversationId, title: '人工名字' })
 
-    await chat.chat(USER, { conversationId: first.conversationId, message: '我叫什么？' })
+    await chatTurn.chat(USER, { conversationId: first.conversationId, message: '我叫什么？' })
 
     const conversation = await conversations.detail(USER, { conversationId: first.conversationId })
     expect(conversation.title).toBe('人工名字')
@@ -436,7 +439,7 @@ describe('对话链路端到端（mock 模型 + 真实数据库）', () => {
 
   it('系统提示词：**每个会话首轮生成一次**，之后逐字复用（含运行环境段），且只落一条快照', async () => {
     const beforeFirst = mock.requests.length
-    const first = await chat.chat(USER, { message: '今天几号？' })
+    const first = await chatTurn.chat(USER, { message: '今天几号？' })
     createdConversationIds.push(first.conversationId)
 
     const firstTurnRequests = mock.requests.slice(beforeFirst)
@@ -467,7 +470,7 @@ describe('对话链路端到端（mock 模型 + 真实数据库）', () => {
     expect(firstSystem).toContain('## 可用技能')
 
     const beforeSecond = mock.requests.length
-    await chat.chat(USER, { conversationId: first.conversationId, message: '那现在呢？' })
+    await chatTurn.chat(USER, { conversationId: first.conversationId, message: '那现在呢？' })
     const secondTurnRequests = mock.requests.slice(beforeSecond)
     expect(secondTurnRequests.length).toBeGreaterThan(0)
     // 第二轮不再命名（首轮之后不自动改名），此时只可能是主回答，但仍按"带工具"取，避免口径漂移
@@ -504,7 +507,7 @@ describe('对话链路端到端（mock 模型 + 真实数据库）', () => {
     }
 
     mock.requests.length = 0
-    const result = await chat.chat(USER, {
+    const result = await chatTurn.chat(USER, {
       message: '这张图里有什么？',
       attachments: [attachment],
     })
@@ -578,7 +581,7 @@ describe('对话链路端到端（mock 模型 + 真实数据库）', () => {
     }
 
     mock.requests.length = 0
-    const result = await chat.chat(USER, {
+    const result = await chatTurn.chat(USER, {
       message: '这份 PDF 讲了什么？',
       attachments: [attachment],
     })
@@ -611,7 +614,7 @@ describe('对话链路端到端（mock 模型 + 真实数据库）', () => {
     await cleanup()
     try {
       mock.requests.length = 0
-      const result = await chat.chat(USER, { message: '记住：我喜欢简短回答' })
+      const result = await chatTurn.chat(USER, { message: '记住：我喜欢简短回答' })
       createdConversationIds.push(result.conversationId)
 
       // 抽取调用确实发生了（隔离 agent 的指令）
@@ -656,7 +659,7 @@ describe('对话链路端到端（mock 模型 + 真实数据库）', () => {
 
     try {
       mock.requests.length = 0
-      const result = await chat.chat(USER, { message: '继续聊聊' })
+      const result = await chatTurn.chat(USER, { message: '继续聊聊' })
       createdConversationIds.push(result.conversationId)
 
       const requestText = JSON.stringify(mock.requests)
