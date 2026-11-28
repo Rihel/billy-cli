@@ -683,4 +683,4 @@ S1 不重写这些实现，只加接口与适配器。
 | `runs.agent_version_id` | 字段已加、S1 不写入 | S2 Agent 版本物化时写入 |
 | 审批 / 沙箱接管 | `ApprovalPort` 记录挂起 / 续跑事实；沙箱执行在 workspace-service | 危险命令人工批准时替换 ApprovalPort 适配器 |
 | 内部 alpha 观察 | 观测事件与指标已就绪 | 真实运行观察一周，无 P0 后把 `AGENT_ENGINE_V2` 固定为默认 |
-| `runtime/` 目录与 `chat.service` 体积 | 已按域分目录；`chat.service` 约 2.6k 行，抽出首轮标题 / 摘要 / 步级落库 / AG-UI 发射 / 快照 / 用量 / 运行时上下文 / 看护 / chunk 泵 / 成功与失败收尾 | 下一轮收敛三条执行路径的 chunk 录制与收尾（先补 e2e 回归网） |
+| `runtime/` 目录与 `chat.service` 体积 | 已按域分目录；`chat.service` 约 2.5k 行，抽出首轮标题 / 摘要 / 步级落库 / AG-UI 发射 / 快照 / 用量 / 运行时上下文 / 看护 / chunk 泵 / 成功与失败收尾 | 下一轮收敛三条执行路径的 chunk 录制与收尾（先补 e2e 回归网） |
