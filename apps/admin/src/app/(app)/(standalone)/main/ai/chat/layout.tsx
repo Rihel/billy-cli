@@ -78,12 +78,17 @@ import { ConversationGroupList } from './conversation-list'
  * - **铺满内容区**：不写 `mx-auto max-w-*` —— 宽屏下那会把整页收窄成中间一条、两侧留大白；
  *   由内容区自己撑满，滚动与换行交给内部容器处理。
  * - **分栏可拖动**：两栏之间是可拖动的分隔条（`@repo/ui` 的 resizable，即 shadcn 封装的
- *   `react-resizable-panels`）。列表栏按**像素**保持宽度（`preserve-pixel-size`），
- *   窗口变宽时由对话区吸收 —— 列表是"栏"，不该跟着窗口等比变宽。
+ *   `react-resizable-panels`）。三栏默认按 **1:2:3**（会话列表 : 对话 : 右侧面板）给宽，
+ *   窗口变宽时按比例吸收；拖过之后就按用户拖的结果。
  */
 
-/** 会话列表栏的默认 / 最小 / 最大宽度（数字即像素） */
-const SIDEBAR_WIDTH = { default: 264, min: 180, max: 420 } as const
+/**
+ * 会话列表栏的默认 / 最小 / 最大宽度。
+ *
+ * **默认按三栏 1:2:3 的比例给**（会话列表 = 1/6 ≈ 16.67%），窗口变宽时按比例吸收；
+ * 最小 / 最大仍用像素收口：180px 以下标题全被截断，420px 以上列表只剩空白。
+ */
+const SIDEBAR_WIDTH = { default: '16.67%', min: 180, max: 420 } as const
 
 /** 会话列表每页条数；触底自动取下一页（会话可能几十上百条，不能只拉第一页） */
 const CONVERSATION_PAGE_SIZE = 30
@@ -414,7 +419,6 @@ export default function ChatLayout({ children }: { children: ReactNode }) {
                   defaultSize={SIDEBAR_WIDTH.default}
                   minSize={SIDEBAR_WIDTH.min}
                   maxSize={SIDEBAR_WIDTH.max}
-                  groupResizeBehavior="preserve-pixel-size"
                   onResize={(panelSize: { inPixels: number }) =>
                     setSidebarCollapsed(panelSize.inPixels < 2)
                   }

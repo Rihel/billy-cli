@@ -121,10 +121,10 @@ export const isPreviewTextItem = (
   ].includes(item.mediaType) ||
   TEXT_EXTENSIONS.has(extOf(item.filename))
 
-const isHtml = (item: PreviewDialogItem): boolean =>
+export const isHtml = (item: PreviewDialogItem): boolean =>
   item.mediaType === 'text/html' || ['html', 'htm'].includes(extOf(item.filename))
 
-const isMarkdown = (item: PreviewDialogItem): boolean =>
+export const isMarkdown = (item: PreviewDialogItem): boolean =>
   item.mediaType === 'text/markdown' || ['md', 'markdown'].includes(extOf(item.filename))
 
 const OFFICE_TYPES: Record<string, OfficeKind> = {
@@ -384,50 +384,19 @@ export function FilePreviewDialog({
       return next
     })
   }
-  const [resolvedUrl, setResolvedUrl] = useState<string | null>(null)
-  const [urlError, setUrlError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   /** markdown / html 可以切「预览 ↔ 代码」（其余文件只有一种形态） */
   const [codeMode, setCodeMode] = useState(false)
-  /**
-   * markdown 的正文与 frontmatter。
-   *
-   * 预览只渲染正文（`---` 开头的 YAML 交给 Markdown 会被当成 setext 标题，正文里
-   * 冒出 `name:` / `description:`）；name / description 放进正文上方的元信息块。
-   * 「代码」视图仍用原文，要抄 YAML 时看得见。
-   */
-  const { meta: frontmatter, body: markdownBody } = useMemo(
-    () => splitFrontmatter(text ?? ''),
-    [text],
-  )
   const {
     fullscreen,
     toggle: toggleFullscreen,
     exit: exitFullscreen,
   } = usePreviewFullscreen(index !== null)
 
+  // 切文件时复位「本地状态」：链接解析交给正文组件（`FilePreviewBody` 按 item.id 自己重取）
   useEffect(() => {
-    setResolvedUrl(null)
-    setUrlError(null)
     setCopied(false)
     setCodeMode(false)
-    if (!current?.loadUrl) {
-      return
-    }
-    let cancelled = false
-    void current
-      .loadUrl()
-      .then((url) => {
-        if (!cancelled) setResolvedUrl(url)
-      })
-      .catch((cause: unknown) => {
-        if (!cancelled) setUrlError(cause instanceof Error ? cause.message : String(cause))
-      })
-    return () => {
-      cancelled = true
-    }
-    // 以 id 为触发键；loadUrl 是父组件每次渲染新建的函数，依赖它会导致重复请求
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.id])
 
   // 文件切换用上下键；左右键留给 PPT 内部翻页，避免两套导航抢同一个键
@@ -457,15 +426,6 @@ export function FilePreviewDialog({
   const canCopy = (isText || html || markdown) && !loading && text !== null
   /** 有专门渲染的文件（markdown / html）可以切代码视图 */
   const canToggleView = html || markdown
-  /** 二进制（非文本、非 Office、非图片/PDF）不尝试预览 */
-  const binaryUnsupported =
-    !isText &&
-    !html &&
-    !markdown &&
-    !officeKind(current) &&
-    !current.mediaType.startsWith('image/') &&
-    current.mediaType !== 'application/pdf'
-
   const copyCurrent = async () => {
     try {
       await copyText(text ?? '')
@@ -637,69 +597,7 @@ export function FilePreviewDialog({
             />
           )}
 
-          <div
-            className={
-              // html 的沙箱要撑满且不滚动；其余（含 html 的「代码」视图）用滚动容器
-              html && !codeMode
-                ? 'min-h-0 flex-1 overflow-hidden'
-                : 'min-h-0 flex-1 overflow-auto p-4'
-            }
-          >
-            {officeKind(current) && current.loadBytes ? (
-              <OfficePreview
-                key={current.id}
-                kind={officeKind(current)!}
-                loadBytes={current.loadBytes}
-                filename={current.filename}
-              />
-            ) : html && !codeMode ? (
-              loading ? (
-                <Empty text="正在读取…" />
-              ) : (
-                <SandboxFrame
-                  html={text ?? ''}
-                  title={current.filename}
-                  language="html"
-                  frameless
-                  className="h-full"
-                />
-              )
-            ) : canToggleView && codeMode ? (
-              // html 也要走这里：否则「代码」永远落在沙箱分支（实测点不动，2026-11-21 报障）
-              <MonacoCodePreview filename={current.filename} value={text ?? ''} />
-            ) : binaryUnsupported ? (
-              <Empty text="这是二进制文件，不支持在线预览，请下载查看。" />
-            ) : isText ? (
-              loading ? (
-                <Empty text="正在读取…" />
-              ) : markdown ? (
-                <div className="px-6 py-2 sm:px-10">
-                  <MarkdownMeta meta={frontmatter} className="mt-4" />
-                  <MessageResponse className="text-sm">{markdownBody}</MessageResponse>
-                </div>
-              ) : (
-                // 除 markdown（富文本）/ html（沙箱）/ Office 这些专门渲染的以外，
-                // 文本文件一律交给 Monaco（未知扩展名按 plaintext，可选中/查找/折叠）
-                <MonacoCodePreview filename={current.filename} value={text ?? ''} />
-              )
-            ) : current.url || resolvedUrl ? (
-              <FilePreview
-                file={{
-                  key: (current.url ?? resolvedUrl)!,
-                  name: current.filename,
-                  type: current.mediaType,
-                  size: current.bytes,
-                }}
-                height="100%"
-              />
-            ) : current.loadUrl && !urlError ? (
-              <Empty text="正在获取文件链接…" />
-            ) : urlError ? (
-              <Empty text={`获取预览链接失败：${urlError}`} />
-            ) : (
-              <Empty text="当前类型不支持在线预览，请下载查看。" />
-            )}
-          </div>
+          <FilePreviewBody item={current} text={text} loading={loading} codeMode={codeMode} />
 
           {/*
             手机端文件树覆盖层（<640）：与左栏**同一棵树、同一份折叠态**，点文件即切换并收起。
@@ -761,6 +659,139 @@ export function FilePreviewDialog({
         )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+/**
+ * 预览正文：弹窗与右栏内嵌预览**共用这一份**。
+ *
+ * 只差外壳（弹窗的顶栏 / 左树 / 全屏），正文该有的分支必须只有一份 ——
+ * Office / html 沙箱 / 代码 / markdown / 图片 PDF / 二进制兜底，两边各写一遍迟早漂移
+ * （表现就是"弹窗里能看、右栏里看不了"）。
+ *
+ * `resolvedUrl` 按 `item.id` 自己取：签名链接是异步的，谁渲染正文谁负责取，
+ * 上层只给 `loadUrl` 这个函数。
+ */
+export function FilePreviewBody({
+  item,
+  text,
+  loading,
+  codeMode,
+}: {
+  item: PreviewDialogItem
+  text: string | null
+  loading: boolean
+  /** 代码视图（只对 html / markdown 有意义；其余类型本来就只有一种形态） */
+  codeMode: boolean
+}) {
+  const [resolvedUrl, setResolvedUrl] = useState<string | null>(null)
+  const [urlError, setUrlError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setResolvedUrl(null)
+    setUrlError(null)
+    if (!item.loadUrl) return
+    let cancelled = false
+    void item
+      .loadUrl()
+      .then((url) => {
+        if (!cancelled) setResolvedUrl(url)
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) setUrlError(cause instanceof Error ? cause.message : String(cause))
+      })
+    return () => {
+      cancelled = true
+    }
+    // 以 id 为触发键；loadUrl 是调用方每次渲染新建的函数，依赖它会导致重复请求
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.id])
+
+  const html = isHtml(item)
+  const markdown = isMarkdown(item)
+  const isText = isPreviewTextItem(item)
+  /**
+   * markdown 的正文与 frontmatter。
+   *
+   * 预览只渲染正文（`---` 开头的 YAML 交给 Markdown 会被当成 setext 标题，正文里
+   * 冒出 `name:` / `description:`）；name / description 放进正文上方的元信息块。
+   * 「代码」视图仍用原文，要抄 YAML 时看得见。
+   */
+  const { meta: frontmatter, body: markdownBody } = useMemo(
+    () => splitFrontmatter(text ?? ''),
+    [text],
+  )
+  /** 二进制（非文本、非 Office、非图片/PDF）不尝试预览 */
+  const binaryUnsupported =
+    !isText &&
+    !html &&
+    !markdown &&
+    !officeKind(item) &&
+    !item.mediaType.startsWith('image/') &&
+    item.mediaType !== 'application/pdf'
+
+  return (
+    <div
+      className={
+        // html 的沙箱要撑满且不滚动；其余（含 html 的「代码」视图）用滚动容器
+        html && !codeMode ? 'min-h-0 flex-1 overflow-hidden' : 'min-h-0 flex-1 overflow-auto p-4'
+      }
+    >
+      {officeKind(item) && item.loadBytes ? (
+        <OfficePreview
+          key={item.id}
+          kind={officeKind(item)!}
+          loadBytes={item.loadBytes}
+          filename={item.filename}
+        />
+      ) : html && !codeMode ? (
+        loading ? (
+          <Empty text="正在读取…" />
+        ) : (
+          <SandboxFrame
+            html={text ?? ''}
+            title={item.filename}
+            language="html"
+            frameless
+            className="h-full"
+          />
+        )
+      ) : (html || markdown) && codeMode ? (
+        // html 也要走这里：否则「代码」永远落在沙箱分支（实测点不动，2026-11-21 报障）
+        <MonacoCodePreview filename={item.filename} value={text ?? ''} />
+      ) : binaryUnsupported ? (
+        <Empty text="这是二进制文件，不支持在线预览，请下载查看。" />
+      ) : isText ? (
+        loading ? (
+          <Empty text="正在读取…" />
+        ) : markdown ? (
+          <div className="px-6 py-2 sm:px-10">
+            <MarkdownMeta meta={frontmatter} className="mt-4" />
+            <MessageResponse className="text-sm">{markdownBody}</MessageResponse>
+          </div>
+        ) : (
+          // 除 markdown（富文本）/ html（沙箱）/ Office 这些专门渲染的以外，
+          // 文本文件一律交给 Monaco（未知扩展名按 plaintext，可选中/查找/折叠）
+          <MonacoCodePreview filename={item.filename} value={text ?? ''} />
+        )
+      ) : item.url || resolvedUrl ? (
+        <FilePreview
+          file={{
+            key: (item.url ?? resolvedUrl)!,
+            name: item.filename,
+            type: item.mediaType,
+            size: item.bytes,
+          }}
+          height="100%"
+        />
+      ) : item.loadUrl && !urlError ? (
+        <Empty text="正在获取文件链接…" />
+      ) : urlError ? (
+        <Empty text={`获取预览链接失败：${urlError}`} />
+      ) : (
+        <Empty text="当前类型不支持在线预览，请下载查看。" />
+      )}
+    </div>
   )
 }
 

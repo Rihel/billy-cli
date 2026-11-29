@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { flattenWorkspaceRows } from '../src/app/(app)/(standalone)/main/ai/chat/files-panel.tsx'
+import { flattenWorkspaceRows } from '../src/app/(app)/(standalone)/main/ai/chat/file-explorer.tsx'
 
 /**
- * 工作区树的「拍平」是虚拟滚动的前提：展开必须真的**多行**、收起必须真的**少行**
+ * 工作区树的「拍平」是渲染层的行来源：展开必须真的**多行**、收起必须真的**少行**
  * （而不是渲染出来再隐藏），缩进层级也必须跟着深度走 —— 这两条错了，树看起来就只是"文件少了"。
  *
  * 默认口径：**空集合 = 全部收起**，只出第一层。

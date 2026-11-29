@@ -4,23 +4,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { UIMessage } from 'ai'
 import type { AgentFileNode, AgentRunDetailModel, AiSkillModel } from '@repo/shared'
+import { Badge, Button, cn, IconText, Markdown, toastError, toastSuccess } from '@repo/ui'
 import {
-  Badge,
-  Button,
-  IconText,
-  Markdown,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-  toastError,
-  toastSuccess,
-} from '@repo/ui'
-import {
+  ChevronLeftIcon,
   CopyIcon,
   EyeIcon,
-  FolderIcon,
-  FolderTreeIcon,
   ListTodoIcon,
   ScrollTextIcon,
   SparklesIcon,
@@ -31,66 +19,56 @@ import { conversationPlanOf, PlanPanel, type ConversationPlan } from './plan-pan
 import { copyText } from '@/lib/clipboard'
 import { activatedSkillsOf } from './skill-activity'
 import { SkillPreviewDialog } from './skill-preview-dialog'
-import { FilesPanel } from './files-panel'
+import { FilePreviewPane, FilesGroup, useFileExplorer, type ExplorerFile } from './file-explorer'
 import { toUIMessages } from './history'
 import { subRunName } from './sub-agent-live'
 import { statusLabel } from './sub-agent-status'
 
-/** 右栏的 tab（`focus` 与初始 tab 都用它，避免各处写裸字符串） */
+/** 右栏的入口（`focus` 与初始 view 都用它，避免各处写裸字符串） */
 export type RightPanelTab = 'system' | 'skills' | 'plan' | 'files' | 'workspace'
 
-/**
- * tab 按钮：手机上（<640）**只留文字标签**。
- *
- * 五个 tab 带图标时在 390px 宽里塞不下（约 340–430px，视「技能（3）任务（2/5）」这类
- * 计数而定），溢出后只能靠 `overflow-x-auto` 横滑，而滚动条已被 `scrollbar-none` 藏掉、
- * 用户看不出右边还有 tab。去掉图标 + 字号降到 12px 后总宽约 320px，五格一眼看全；
- * 640 起（平板与桌面）宽度足够，用 `sm:` 原样还原图标与 14px 字号。
- */
-const TAB_TRIGGER_CLASS =
-  'shrink-0 px-1 text-xs data-active:bg-card data-active:text-foreground group-data-[variant=default]/tabs-list:data-active:shadow-none sm:px-1.5 sm:text-sm'
+/** 右侧内容区的形态：前三段是会话旁证，`file` 是资源管理器里选中的文件 */
+type PanelView = 'system' | 'skills' | 'plan' | 'file'
 
-/** tab 图标：只在 ≥640 出现（理由见 `TAB_TRIGGER_CLASS`），桌面观感不变 */
-const TAB_ICON_CLASS = 'hidden size-3.5 text-muted-foreground sm:block'
+/** 旧的 tab 值 → 内容形态；`files` / `workspace` 落在资源管理器（没选文件时给空态） */
+const VIEW_OF_TAB: Record<RightPanelTab, PanelView> = {
+  system: 'system',
+  skills: 'skills',
+  plan: 'plan',
+  files: 'file',
+  workspace: 'file',
+}
 
 /**
- * 会话页**右栏**：把"这一轮的旁证"集中到一处，按 tab 切换。
+ * 会话页**右栏**：资源管理器 —— **左边导航树，右边内容**（2026-11-29 起）。
  *
- * 五个 tab（子 agent 的完整过程**不在这里**：它跟主会话是**平级**的两条会话，
- * 现在放在主区顶部的 tab 条里，见 `session-tabs.tsx`）：
- * 1. **系统指令** —— 本会话实际送进模型的那份提示词快照，用 Markdown 组件渲染（原来挤在页头弹窗里），
- *    可一键复制；
- * 2. **技能** —— 本会话**实际激活过**的技能（运行时 `skill` 工具的调用，按名字聚合）。
- *    模型是按 description 自己决定调不调的，所以这里不列"可用技能"那 20 多个；
- *    想确认"它到底读没读我那个技能"，看这个 tab；
- * 3. **任务** —— 这一会话的**任务清单**（当前计划 + 更早版本折在「变更历史」里）。
- *    完整清单放在这里而不是消息流里：它会随每一轮变长，铺在对话里会把正文切成两半；
- *    消息里只留一张紧凑卡（目标 + 进度 + 跳过来的入口）。数据由会话页用**与消息内同一份**
- *    收集逻辑（`conversationPlanOf` → `collectMessagePlan`）算好传进来，两处不会各说各话；
- * 4. **文件** —— 会话文件（用户上传 + AI 提交，OSS 持久）；
- * 5. **工作区** —— 会话工作区里的实际文件（本地盘，AI 写文件的地方，换 Pod 可能没了）。
+ * ## 形态与取舍
  *
- * 为什么「文件」与「工作区」是**两个平级 tab** 而不是一个 tab 里分段切换：它们是两个不同的东西
- * （来源、持久性、清理时机都不同），分段切换读起来像"一个东西的两种看法"，平级则像"两个入口"。
- * 两者的内容都**一次拿全量**、前端自己拼树（见 `files-panel.tsx`）。
+ * 三栏按 **1:2:3** 分（会话列表 : 对话 : 右栏），右栏是主角，做成了资源管理器：
+ * - 导航顶部是三个**会话旁证**入口（系统指令 / 技能 / 任务），点开在右侧看；
+ * - 下面两段**文件分组**直接展开文件树（会话文件 / 工作区），不再各占一个 tab：
+ *   挑文件和看文件要在同一屏完成，每换一个文件弹一层窗是"查看器"而不是"资源管理器"；
+ * - 点树里的文件，右侧**内嵌预览**（正文分支与预览弹窗共用 `FilePreviewBody`），
+ *   下载 / 删除 / 复制/代码切换都在预览顶栏，不挤在树行里。
  *
- * 为什么是"右栏"而不是又一个弹窗：这些内容要跟主对话**对着看**
- * （一边看清单 / 提示词，一边看它怎么答），弹窗一挡就看不成了。
+ * 两段文件树的区别照旧：会话文件（OSS 持久、可删）与工作区文件（临时盘、只读）来源、
+ * 生命周期不同，不能混成一棵树（见 `file-explorer.tsx` 顶部说明）。
  *
- * ## 作用域：跟着主区顶部的 tab 走（2026-11-15 起）
+ * ### 为什么导航宽度固定 264px
  *
- * 主区切到某个子 agent 的 tab（`activeRunId`）时，右栏**整体换成这个子助手的事实** ——
- * 否则会变成"页头/主区是子助手、面板还在说父会话"的两套主语：
- * - 系统指令：它**被要求**的那份提示词（主 agent 现写 + 运行时追加的能力边界，见
- *   `agent-runner.ts` 落的子会话快照）。**注意**：这是"我们交给运行时的完整指令"，
- *   不是模型最终收到的 system —— Mastra 在请求侧还会追加 `<available_skills>` 技能目录段
- *   （2026-11-15 实测，主会话同样如此），那一段不进快照；
- * - 技能：它这一轮**实际激活过**的技能（从它自己的时间线派生）；
- * - 任务：主 agent 交给它的**任务目标**（`request_snapshot.task`）+ 它自己的清单
- *   （plan 工具对子 agent 开放、清单按会话隔离，落在子 run 的时间线里）；
- * - 文件：仍是**共享工作区**（子助手写的就是父会话的文件树），不跟着切，面板上注明这一点。
+ * 右栏宽度由拖动决定（480px ~ 75%），导航是一棵树 —— 树宽随面板等比放大会把
+ * 文件名拉成一长条、预览区反而变窄；固定 264px 与左侧会话列表（约 240px）一个量级，
+ * 跨栏读起来也更稳。
  *
- * 切回主会话即恢复父会话的信息；两边的取数逻辑是同一套，只是数据源不同。
+ * ### 手机 / 窄屏：单栏下钻
+ *
+ * 右栏在手机上仍是全屏 Sheet，但宽不到「264 + 预览」两栏：<640 时先显示导航，
+ * 选中文件 / 旁证后切到内容，内容顶部给「返回列表」。桌面（≥640）两栏同屏。
+ *
+ * ### 作用域
+ *
+ * 主区切到某个子 agent 的 tab（`activeRunId`）时，系统指令 / 技能 / 任务换成这个
+ * **子助手的事实**；文件树仍是本会话共享的工作区（面板上注明这一点）。
  */
 export function ConversationRightPanel({
   client,
@@ -104,54 +82,54 @@ export function ConversationRightPanel({
   focus = null,
 }: {
   client: ServerClient
-  /** 新会话还没有 id：系统指令 tab 仍可看静态定义 */
+  /** 新会话还没有 id：系统指令仍可看静态定义，文件 / 工作区给空态 */
   conversationId?: string
   agentKey?: string
-  /** 会话消息（`useChat` 那份）：技能 tab 从 parts 里提取"激活过什么"，实时更新、不额外拉时间线 */
+  /** 会话消息（`useChat` 那份）：技能从 parts 里提取"激活过什么"，实时更新、不额外拉时间线 */
   messages?: UIMessage[]
   /** 这一会话的当前计划（会话页算好；没有任务清单时为 null） */
   plan?: ConversationPlan | null
   /** 会话文件树（`conversation/detail` 的 aiFiles；用户上传 + AI 提交） */
   files?: AgentFileNode[]
   /**
-   * 主区当前选中的**子 run id**（`null` = 主会话）：给了就把右栏切到这个子助手的旁证。
+   * 主区当前选中的**子 run id**（`null` = 主会话）：给了就把旁证切到这个子助手的事实。
    *
-   * 只传 id 不传对象：右栏自己按 id 查 `run/detail`（React Query 缓存，切来切回不重复打接口），
-   * 免得把运行列表 / 实时块接到这一层（那会让右栏跟着每一帧增量重渲染）。
+   * 只传 id 不传对象：右栏自己按 id 查 `run/detail`（React Query 缓存，切来切回不重复打接口）。
    */
   activeRunId?: string | null
-  /** 首次挂载停在哪个 tab（面板此后受控，由用户与 `focus` 驱动） */
+  /** 首次挂载停在哪一项（面板此后受控，由用户与 `focus` 驱动） */
   defaultTab?: RightPanelTab
   /**
-   * **切 tab 的请求**（消息里的「查看清单」、页头按钮等都用它）。
+   * **切内容的请求**（消息里的「查看清单」等用它）。
    *
-   * 为什么不直接传 tab 名：`defaultValue` 只在挂载那一刻生效，面板已经开着时再传一次是没用的
-   * （用户点了「查看清单」却停在原来的 tab 上）。带 `nonce` 的请求能让**同一次点击**也生效，
-   * 而 `nonce` 变化才触发，所以用户的后续手动切换不会被抢回去。
+   * 为什么带 `nonce`：`defaultTab` 只在挂载那一刻生效，面板已经开着时再传一次是没用的；
+   * `nonce` 变化才应用一次，用户之后的手动切换不会被抢回去。
    */
   focus?: { tab: RightPanelTab; nonce: number } | null
 }) {
-  // 初始 tab 优先取"这次的切换请求"：请求与"打开面板"是同一次 state 更新，
-  // 所以面板首次挂载就能直接落在目标 tab 上，不会先闪一下「系统指令」
-  const [tab, setTab] = useState<RightPanelTab>(focus?.tab ?? defaultTab)
+  const [view, setView] = useState<PanelView>(VIEW_OF_TAB[focus?.tab ?? defaultTab])
+  /** 手机单栏：先看导航，选中后看内容（桌面两栏同屏，这个状态不参与布局） */
+  const [mobilePane, setMobilePane] = useState<'nav' | 'content'>('nav')
 
-  /** 响应切 tab 请求：只有 `nonce` 变化才动手（同一个请求不会反复抢用户的 tab） */
+  /** 响应切内容请求：只有 `nonce` 变化才动手（同一个请求不会反复抢用户的选择） */
   useEffect(() => {
-    if (focus) setTab(focus.tab)
-    // focus 每次渲染都是新对象；只在 nonce 变化时应用一次切 tab 请求，避免反复抢用户手动切换
+    if (!focus) return
+    setView(VIEW_OF_TAB[focus.tab])
+    setMobilePane('content')
+    // focus 每次渲染都是新对象；只在 nonce 变化时应用一次
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.nonce])
 
-  /** 子助手作用域：主区切到子 tab 时，右栏的取数全部换成这个子 run（null = 主会话） */
+  /** 子助手作用域：主区切到子 tab 时，旁证全部换成这个子 run（null = 主会话） */
   const scope = useSubAgentScope(client, activeRunId)
   const scoped = activeRunId !== null
 
-  /** 当前作用域的消息：技能 tab 从它派生（子助手用它自己的时间线，主会话用 `useChat` 那份） */
+  /** 当前作用域的消息：技能从它派生（子助手用它自己的时间线，主会话用 `useChat` 那份） */
   const scopedMessages = scoped ? scope.messages : messages
   /** 当前作用域的计划：子 tab 用它自己的清单，主会话用会话页算好的那份 */
   const scopedPlan = scoped ? scope.plan : plan
 
-  /** tab 标签上的进度（`3/5`）：与卡片正文同一份数据算出来，不会出现"标签说 3、内容说 4" */
+  /** 导航上的进度（`3/5`）：与正文同一份数据算出来，不会出现"导航说 3、内容说 4" */
   const planProgress = useMemo(() => {
     if (!scopedPlan) return null
     const tasks = scopedPlan.current.plan.tasks
@@ -161,19 +139,24 @@ export function ConversationRightPanel({
   /** 当前作用域激活过的技能（消息 parts 派生；调用次数降序） */
   const activatedSkills = useMemo(() => activatedSkillsOf(scopedMessages), [scopedMessages])
 
+  /** 文件资源管理器：两棵树 + 选中文件 + 预览取数（一次取好，导航与预览共用） */
+  const explorer = useFileExplorer({ client, conversationId, files })
+
+  const openView = (next: PanelView): void => {
+    setView(next)
+    setMobilePane('content')
+  }
+  /** 点树里的文件：选中 + 切到预览（手机上顺带从导航下钻到内容） */
+  const openFile = (file: ExplorerFile): void => {
+    explorer.select(file)
+    openView('file')
+  }
+
   return (
-    <Tabs
-      value={tab}
-      onValueChange={(value) => setTab(value as RightPanelTab)}
-      // 面板**白底**（页面底是中灰，白底把右栏从主区里分出来）+ 四周内边距：
-      // 内容不再贴着面板边缘，tab 条的胶囊也有呼吸空间。
-      // 手机上外层 Sheet 已经包了 p-2，这里再 p-3 就等于离屏幕边缘 20px，390px 下
-      // 文件行会被挤到 134px 可用宽度；base 收到 p-2，lg 起原样回到 p-3（桌面不变）
-      className="flex h-full min-h-0 flex-col gap-1.5 bg-card p-2 lg:p-3"
-    >
+    <div className="flex h-full min-h-0 flex-col bg-card">
       {/* 作用域提示：不写清楚，用户会以为右栏还是"这个会话"的信息 */}
       {scoped ? (
-        <p className="shrink-0 rounded-md bg-surface-2 px-2 py-1.5 text-xs leading-4 text-muted-foreground lg:text-[11px]">
+        <p className="shrink-0 border-b border-border/60 px-3 py-1.5 text-xs leading-4 text-muted-foreground">
           以下信息属于子助手{' '}
           <span className="font-medium text-foreground">{scope.name || '…'}</span>
           {scope.status && statusLabel[scope.status] ? `（${statusLabel[scope.status]}）` : ''} ·
@@ -181,81 +164,143 @@ export function ConversationRightPanel({
         </p>
       ) : null}
 
-      {/* overflow-x-auto 会把另一轴也算成 auto：横向滚动条吃掉 8px 高度后，32px 的标签条
-          立刻纵向溢出、长出竖直滚动条。这里显式锁死纵向 + 不画滚动条（标签条不需要） */}
-      {/*
-        选中态 = 轨道（`surface-3`）上的一张白卡：默认的「surface-1 压在 surface-2 上」只差 1%，
-        在纯白右栏里等于没有选中态（截图里五个 tab 看着一样灰）。轨道加深一档 + 白卡选中，
-        五格才读得出"现在在哪一页"；仍未用描边、投影或渐变。
-      */}
-      <TabsList className="w-full justify-start overflow-x-auto overflow-y-hidden scrollbar-none rounded-lg bg-surface-3 pb-0.5">
-        <TabsTrigger value="system" className={TAB_TRIGGER_CLASS}>
-          <ScrollTextIcon className={TAB_ICON_CLASS} />
-          系统指令
-        </TabsTrigger>
-        <TabsTrigger value="skills" className={TAB_TRIGGER_CLASS}>
-          <SparklesIcon className={TAB_ICON_CLASS} />
-          技能{activatedSkills.length > 0 ? `（${activatedSkills.length}）` : ''}
-        </TabsTrigger>
-        <TabsTrigger value="plan" className={TAB_TRIGGER_CLASS}>
-          <ListTodoIcon className={TAB_ICON_CLASS} />
-          任务{planProgress ? `（${planProgress.done}/${planProgress.total}）` : ''}
-        </TabsTrigger>
-        <TabsTrigger value="files" className={TAB_TRIGGER_CLASS}>
-          <FolderIcon className={TAB_ICON_CLASS} />
-          文件
-        </TabsTrigger>
-        <TabsTrigger value="workspace" className={TAB_TRIGGER_CLASS}>
-          <FolderTreeIcon className={TAB_ICON_CLASS} />
-          工作区
-        </TabsTrigger>
-      </TabsList>
+      <div className="flex min-h-0 flex-1">
+        {/*
+          导航：<640 时占满整屏（选中内容后收起，见 `mobilePane`）；
+          ≥640 固定 264px（与左侧会话列表同宽），右边一条发丝线与预览分开。
+        */}
+        <aside
+          className={cn(
+            'w-full shrink-0 flex-col border-border/60 sm:flex sm:w-[264px] sm:border-r',
+            mobilePane === 'content' ? 'hidden' : 'flex',
+          )}
+        >
+          <nav aria-label="会话资源" className="min-h-0 flex-1 overflow-y-auto p-2">
+            <NavItem
+              icon={<ScrollTextIcon className="size-3.5 shrink-0 text-muted-foreground" />}
+              label="系统指令"
+              active={view === 'system'}
+              onClick={() => openView('system')}
+            />
+            <NavItem
+              icon={<SparklesIcon className="size-3.5 shrink-0 text-muted-foreground" />}
+              label="技能"
+              count={activatedSkills.length > 0 ? String(activatedSkills.length) : undefined}
+              active={view === 'skills'}
+              onClick={() => openView('skills')}
+            />
+            <NavItem
+              icon={<ListTodoIcon className="size-3.5 shrink-0 text-muted-foreground" />}
+              label="任务"
+              count={planProgress ? `${planProgress.done}/${planProgress.total}` : undefined}
+              active={view === 'plan'}
+              onClick={() => openView('plan')}
+            />
 
-      <TabsContent value="system" className="flex min-h-0 flex-1 flex-col">
-        {scoped ? (
-          <SubAgentSystemPrompt client={client} scope={scope} />
-        ) : (
-          <SystemPromptPanel client={client} conversationId={conversationId} agentKey={agentKey} />
-        )}
-      </TabsContent>
+            <div className="my-1.5 border-t border-border/60" />
 
-      <TabsContent value="skills" className="flex min-h-0 flex-1 flex-col">
-        {scoped && scope.loading ? (
-          <ScopeLoading />
-        ) : scoped && scope.error ? (
-          <ScopeError error={scope.error} />
-        ) : (
-          <ActivatedSkillsPanel
-            client={client}
-            conversationId={scoped ? (scope.conversationId ?? undefined) : conversationId}
-            activated={activatedSkills}
-          />
-        )}
-      </TabsContent>
+            <FilesGroup explorer={explorer} view="session" title="文件" onSelect={openFile} />
+            <FilesGroup explorer={explorer} view="workspace" title="工作区" onSelect={openFile} />
 
-      <TabsContent value="plan" className="flex min-h-0 flex-1 flex-col">
-        {scoped ? <SubAgentPlanPanel scope={scope} /> : <PlanRunsPanel plan={plan} />}
-      </TabsContent>
+            {scoped ? <SharedWorkspaceNote /> : null}
+          </nav>
+        </aside>
 
-      <TabsContent value="files" className="flex min-h-0 flex-1 flex-col">
-        <FilesPanel client={client} conversationId={conversationId} files={files} view="session" />
-        {scoped ? <SharedWorkspaceNote /> : null}
-      </TabsContent>
+        {/* 内容：文件预览 / 三段旁证之一 */}
+        <section
+          className={cn(
+            'min-w-0 flex-1 flex-col sm:flex',
+            mobilePane === 'nav' ? 'hidden' : 'flex',
+          )}
+        >
+          {/* 手机：内容顶部给「返回列表」（桌面导航与内容同屏，不需要） */}
+          <div className="flex shrink-0 items-center border-b border-border/60 px-2 py-1 sm:hidden">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 gap-1 px-2"
+              onClick={() => setMobilePane('nav')}
+            >
+              <ChevronLeftIcon className="size-3.5" />
+              返回列表
+            </Button>
+          </div>
 
-      <TabsContent value="workspace" className="flex min-h-0 flex-1 flex-col">
-        <FilesPanel
-          client={client}
-          conversationId={conversationId}
-          files={files}
-          view="workspace"
-        />
-        {scoped ? <SharedWorkspaceNote /> : null}
-      </TabsContent>
-    </Tabs>
+          {view === 'file' ? (
+            <FilePreviewPane explorer={explorer} />
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col p-3">
+              {view === 'system' ? (
+                scoped ? (
+                  <SubAgentSystemPrompt client={client} scope={scope} />
+                ) : (
+                  <SystemPromptPanel
+                    client={client}
+                    conversationId={conversationId}
+                    agentKey={agentKey}
+                  />
+                )
+              ) : view === 'skills' ? (
+                scoped && scope.loading ? (
+                  <ScopeLoading />
+                ) : scoped && scope.error ? (
+                  <ScopeError error={scope.error} />
+                ) : (
+                  <ActivatedSkillsPanel
+                    client={client}
+                    conversationId={scoped ? (scope.conversationId ?? undefined) : conversationId}
+                    activated={activatedSkills}
+                  />
+                )
+              ) : scoped ? (
+                <SubAgentPlanPanel scope={scope} />
+              ) : (
+                <PlanRunsPanel plan={plan} />
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
   )
 }
 
-/** 子助手 tab 下两个文件 tab 共用的一句说明（写清楚主语：列的是本会话的文件树） */
+/** 导航里的一项旁证入口（系统指令 / 技能 / 任务） */
+function NavItem({
+  icon,
+  label,
+  count,
+  active,
+  onClick,
+}: {
+  icon: React.ReactNode
+  label: string
+  count?: string
+  active: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none',
+        active
+          ? 'bg-surface-2 font-medium text-foreground'
+          : 'text-foreground/80 hover:bg-surface-2/60',
+      )}
+    >
+      {icon}
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {count ? (
+        <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">{count}</span>
+      ) : null}
+    </button>
+  )
+}
+
+/** 子助手作用域下的一句说明：文件分组列的是**本会话**共享的工作区（写清楚主语） */
 function SharedWorkspaceNote() {
   return (
     <p className="shrink-0 pt-2 text-[11px] leading-4 text-muted-foreground">
@@ -264,7 +309,7 @@ function SharedWorkspaceNote() {
   )
 }
 
-/** 子助手作用域的一整包数据（右栏四个 tab 都从它取，避免各查一遍） */
+/** 子助手作用域的一整包数据（右栏三段旁证都从它取，避免各查一遍） */
 interface SubAgentScope {
   /** `run/detail` 还在路上（还没拿到 run，或 run 到了但时间线还没到） */
   loading: boolean

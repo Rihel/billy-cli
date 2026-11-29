@@ -140,8 +140,13 @@ const PANEL_OPEN_STORAGE_KEY = 'ai-chat-right-panel-open'
 const panelStorageKey = (conversationId: string): string =>
   `${PANEL_OPEN_STORAGE_KEY}:${conversationId}`
 
-/** 右栏宽度：默认 40%，最小 260px、最大 55%；窗口变宽时按比例吸收 */
-const PANEL_WIDTH = { default: '40%', min: 260, max: '55%' } as const
+/**
+ * 右栏宽度：三栏 **1:2:3** 的第 3 段 —— 相对内层「对话 + 右栏」是 3/5 = 60%。
+ *
+ * 右栏现在是资源管理器（导航树 + 内嵌预览），主角在它这一侧；最小 480px 保证
+ * 「264px 导航 + 216px 预览」两栏都还站得住，最大 78% 给对话区留出一点位置。
+ */
+const PANEL_WIDTH = { default: '60%', min: 480, max: '75%' } as const
 
 /**
  * 选中的模型按会话记在浏览器里（`ai-chat-model:<会话 id>`，新会话用 `new` 这一段）。
@@ -1482,10 +1487,12 @@ export function ChatConversation({ conversationId }: { conversationId: string })
           整屏被顶动。只加 `overflow: hidden` / `clip` 都压不住，`contain: paint` 才能把它从根滚动区隔离。
         */}
           <ResizablePanel
+            defaultSize="40%"
             minSize={320}
             className="h-full"
             style={{ overflow: 'hidden', contain: 'paint' }}
           >
+            {/* 对话区是 1:2:3 里的 2/5（相对内层分栏 40%），最小 320px 保住输入区与消息列 */}
             {/*
             左栏是**画布 + 白纸**两层（2026-11-21）：
             外层 `padding` 留出页面底色（与左侧导轨同色的工作台），内层一张 `rounded-xl bg-card`
@@ -1783,9 +1790,9 @@ export function ChatConversation({ conversationId }: { conversationId: string })
           >
             {/*
               手机端右栏给一条**可见的窄标题栏**（桌面分栏里没有这层壳，不受影响）：
-              Sheet 的关闭键是绝对定位在右上角（`top-3 right-3`）的，而右栏内容顶部
-              正好是它自己的 tab 条 —— 标题栏 `sr-only` 时关闭键会压住「工作区」那一格，
-              点 tab 变成关面板。留出这一行，关闭键有了独立落点，内容也从它下面开始。
+              Sheet 的关闭键是绝对定位在右上角（`top-3 right-3`）的，而右栏内容自己占满
+              整块面板（桌面分栏里没有这层壳）—— 标题栏 `sr-only` 时关闭键会直接压在内容上，
+              误点一下就关了面板。留出这一行，关闭键有了独立落点，内容也从它下面开始。
               这里**不用 `SheetHeader`**：它自带 `sticky z-20`，而关闭键是 `z-auto` 的
               绝对定位元素 —— 会被标题栏的底色压在下面，看不见也点不到。
             */}
