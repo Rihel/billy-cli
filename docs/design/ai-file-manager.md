@@ -790,40 +790,41 @@ txt / zip / docx / xlsx / pptx。
 `@repo/sdk` 的 `client.agent.*` 补 `aiFiles` 类型 + `filePreview({ conversationId, path })`；
 `client.storage.getDownloadUrl({ key, filename })` 补 `filename`。改完 `pnpm build:pkgs`。
 
-### 8.3 右栏「文件」tab：会话文件 + 工作区
+### 8.3 右栏资源管理器：文件 / 工作区
 
-`RightPanelTab` 加 `'files'`，与 `system` / `skills` / `plan` 同级（`subagents` 后来移出右栏，改为主区顶部 tab 条）。
-tab 内顶部用 segmented control 分两个视图 —— 两边的生命周期与动作不同，不能混成一棵树：
+右栏是**资源管理器**（2026-11-29 起，三栏 1:2:3 的第三段）：「文件」「工作区」两段文件树直接展开在
+导航里（分组默认展开、目录默认收起），点树里的文件在右侧**内嵌预览**，不再弹预览窗。
+两段仍**分开**：来源、生命周期与动作不同，不能混成一棵树。
 
-| 视图 | 数据源 | 是什么 | 能做什么 |
+| 分组 | 数据源 | 是什么 | 能做什么 |
 | --- | --- | --- | --- |
-| **会话文件（OSS）**，默认 | `conversation/detail` 的 `aiFiles` | 持久文件：用户上传 + AI 提交 | 预览 / 下载 / 来源徽标 / 按来源筛选 |
-| **工作区（临时）** | `POST /agent/file/workspace` | AI 正在写的 scratch、下载缓存、入站副本 | 树形浏览 / 预览 / 下载 / 刷新 |
+| **文件（会话文件，OSS）** | `conversation/detail` 的 `aiFiles` | 持久文件：用户上传 + AI 提交 | 内嵌预览 / 下载 / 删除 / 全部展开收起 |
+| **工作区（临时）** | `POST /agent/file/workspace` | AI 正在写的 scratch、下载缓存、入站副本 | 树形浏览 / 内嵌预览 / 下载 / 刷新 / 显示缓存 |
 
 **会话文件**：
 
-- 树形，文件行显示名字 / 大小 / 更新时间 +「用户上传」/「AI 生成」徽标；
-- 预览 / 下载按 §8.4；
+- 树形；导航行只留文件名（来源 / 大小 / 删除都在预览顶栏，不挤在树里）；
+- 预览 / 下载按 §8.4；删除是硬删（`ai_files` 行 + 对象一起删），删完清空右侧并失效会话详情；
 - 空态：「本会话还没有文件。发附件或 AI 提交后出现。」
 - 发送带附件的消息后 invalidate 会话详情：入站登记发生在服务端，前端不等工具卡。
 
 **工作区**：
 
-- 树形来自 §8.8，文件行显示相对路径 / 大小 / mtime；
-- 默认隐藏 `files/`（下载缓存）与 `uploads/`（入站副本，已在会话文件里）；
-  顶部 toggle「显示缓存 / 入站副本」才显示；
-- 图片 / PDF / 视频 / 音频按 §8.4 矩阵预览（先走 `workspace-link` 物化到 OSS，再让浏览器直连；不走后端字节流）；
-  文本 / Markdown / 代码 / HTML 走 §8.7 的 `source='workspace'`；Office OOXML 前端渲染；老 `.doc` / `.ppt` 只下载；
-- 行内操作：预览 / 下载；下载的是临时副本，长期保留仍要 `file-submit` 到会话文件；
-- 顶部「刷新」按钮；每轮结束 / 文件工具结果后 invalidate `['ai', 'workspace', conversationId]`；
+- 树形来自 §8.8；导航行只留文件名，缩进按目录层级；
+- 分组头上有「显示缓存 / 刷新」与「全部展开 / 收起」；默认隐藏 `files/`（下载缓存）与 `uploads/`（入站副本）；
+- 预览按 §8.4 矩阵（先走 `workspace-link` 物化到 OSS，再让浏览器直连，不走后端字节流）；
+  Office OOXML 前端渲染；老 `.doc` / `.ppt` 只下载；
+- **不提供删除**（走另一套生命周期）；下载的是临时副本，长期保留仍要 `file-submit` 到会话文件；
+- 每轮结束 / 文件工具结果后 invalidate `['ai', 'workspace', conversationId]`；
 - 空态：「工作区还没有文件。AI 写文件后出现。」
 - **多实例提醒**：工作区是本地盘，请求可能落到别的 Pod 看到空目录；会话文件（OSS）才是事实源；
   单实例部署下正常。
 
-**为什么分两个视图**：会话文件可预览 / 下载 / 长期保留；workspace 文件是临时 scratch，换 Pod 可能就没了。
-混在一棵树里会让用户误以为 workspace 文件也能下载 / 长期保存。分视图 + 明确文案，避免这个误解。
+**为什么分两段**：会话文件可预览 / 下载 / 长期保留；workspace 文件是临时 scratch，换 Pod 可能就没了。
+混在一棵树里会让用户误以为 workspace 文件也能长期保存。
 
-- 目录数量 / 文件数量做小徽标；会话文件 badge 常驻，工作区 badge 懒加载。
+**预览正文只有一份**：`FilePreviewBody`（`components/file-preview-dialog.tsx`）被预览弹窗与右栏内嵌预览
+共用，分支（Office / html 沙箱 / 代码 / markdown / 图片 PDF / 二进制兜底）不会两边漂移。
 
 ### 8.4 预览矩阵
 

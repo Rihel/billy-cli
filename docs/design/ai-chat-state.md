@@ -93,7 +93,7 @@
   历史与实时形状一致。订阅放在 tab 条这一层，主会话内容以 `children` 传入（引用稳定 → 不跟着重渲染）。
 - 运行指示 `RunActivity` 拿 `activeSubAgentName`（布尔 / 单值订阅，只在翻转时重渲染）。
 
-### 2.3.1 右栏 tab 与主区 tab 条（现状）
+### 2.3.1 右栏资源管理器与主区 tab 条（现状）
 
 **主区顶部**（`session-tabs.tsx`，会话页 timeline 上方）：第一个 tab 是「主会话」，其余每个子 agent
 一个 tab（值取子 run id）。三条口径：
@@ -106,20 +106,33 @@
 - **标签条视觉**：每个 tab 按内容宽度（`flex-none` + `w-max`）、超宽横向滚（滚动容器在外层，
   `overflow-y-hidden`），整条下面一条 `border-b` 与 timeline 分开。
 - **分栏骨架**：layout 的 section **不再加内边距**（`p-4` 会在右栏上下右留一圈灰边），内边距下沉到
-  会话页左栏；右栏因此是一列**通顶、贴右、贴底**的白底（`bg-card` + `p-3`），与左栏之间**不画分隔线**
+  会话页左栏；右栏因此是一列**通顶、贴右、贴底**的白底（`bg-card`），与左栏之间**不画分隔线**
   （白 vs 页面中灰已是边界），只留 1px 可拖拽热区、悬停/拖动才亮主色。白底上的内容块用 `bg-surface-2`
   （`surface-1` 在纯白上看不出层次）。页头（标题 / agent / 复制 id / 右栏开关）归属左栏。
 - **入口**：主时间线子助手卡的「查看过程」切到对应 tab；嵌套委派（孙 run 不在本层列表里）
   退回跳子会话路由。
 
-`RightPanelTab = 'system' | 'skills' | 'plan' | 'files'`（子 agent 已移出右栏）：
+`RightPanelTab = 'system' | 'skills' | 'plan' | 'files' | 'workspace'`（子 agent 已移出右栏）：
 
-| tab | 数据源 | 备注 |
+| 导航项 | 数据源 | 备注 |
 | --- | --- | --- |
 | 系统指令 | `/agent/instructions` | — |
 | 技能 | **当前消息的 parts**（派生） | 只列**本会话实际激活过**的技能（从 `skill` 工具入参算），不是"可用技能清单"；关联不到库里的标「库外」 |
-| 任务 | 消息级计划（`data-plan` / `collectMessagePlan`） | tab 上的进度 `3/5` 与卡片正文同源 |
-| 文件 | 会话详情 `aiFiles` + `/agent/file/workspace` | 两个视图（会话文件 / 工作区），见 `ai-file-manager.md` §8.3 |
+| 任务 | 消息级计划（`data-plan` / `collectMessagePlan`） | 导航项上的进度 `3/5` 与卡片正文同源 |
+| 文件（分组） | 会话详情 `aiFiles` | 会话文件（用户上传 + AI 提交，OSS 持久），树直接展开在导航里，见 `ai-file-manager.md` §8.3 |
+| 工作区（分组） | `/agent/file/workspace` | 工作区盘上的实际文件；与「文件」**分开**：来源 / 持久性 / 清理时机都不同 |
+
+**布局（2026-11-29 起，资源管理器）**：三栏按 **1:2:3** 分（会话列表 : 对话 : 右栏），右栏是主角，
+做成「**左侧导航树 + 右侧内容**」：
+
+- 导航顶部是三个旁证入口（系统指令 / 技能 / 任务），点开在右侧看；
+- 下面「文件」「工作区」两段**直接展开文件树**（分组默认展开、目录默认收起），不再各占一个 tab ——
+  挑文件和看文件在同一屏完成；点树里的文件，右侧**内嵌预览**，不再弹 `FilePreviewDialog`；
+- 下载 / 删除 / 复制 / 预览↔代码切换都在预览顶栏；正文分支与预览弹窗共用 `FilePreviewBody`
+  （`file-preview-dialog.tsx`），避免"弹窗里能看、右栏里看不了"；
+- 导航固定 264px（与左侧会话列表同一量级）：右栏宽度由拖动决定（480px ~ 75%），树宽等比放大会把
+  文件名拉长、预览区反而变窄；
+- **<640 单栏下钻**：先看导航，选中文件 / 旁证后切到内容（内容顶部「返回列表」）；≥640 两栏同屏。
 
 ### 2.3.2 新会话空态（居中落地页）
 
@@ -135,6 +148,11 @@
 会话列表（`layout.tsx`）每行是**一行式**：标题在左、相对时间在右；鼠标移入时**时间位置**
 换成「重命名 / 删除」两个 icon（自带底色，短文案如"刚刚"也不会压到标题）。
 「N 轮」与累计 token 不再进列表行 —— 轮数是过程指标、累计 token 属于会话详情。
+
+**组内收口（2026-11-29 起）**：每个工作区分组默认只露 **5 条**会话，其余折在
+「展开其余 N 个会话」后面（可再「收起」）。当前活动会话所在分组会自动展开 ——
+不然"我正在看的会话"会被折叠藏起来。组内收口与整组折叠（`collapsed`）是两层：
+前者管组里露几条、后者管这一组看不看。
 
 ### 2.4 会话隔离：`chatSessionKey` 与"隔离代次"
 
@@ -206,7 +224,7 @@
 - **代码位置（都在 `apps/admin/src/app/(app)/(standalone)/main/ai/chat/`）**：
   `chat-transport.ts`（transient 标记）、`chat-session.ts`（`ChatSessionStore` + hooks）、
   `message-row.tsx`（`ChatMessage`）、`chat-conversation.tsx`（`useChat` / 发送 / 续流）、
-  `right-panel.tsx`（5 个 tab）、`files-panel.tsx` / `skill-preview-dialog.tsx`（右栏面板）、
+  `right-panel.tsx`（导航 + 内容）、`file-explorer.tsx`（文件树 + 内嵌预览）/ `skill-preview-dialog.tsx`、
   `routes.ts`（会话 key / 隔离代次）。
 - **测试**（`apps/admin/test/`）：`chat-session-store.test.ts`（单元数不随流长度增长）、
   `chat-session.test.ts`（归约规则）、`sub-agent-live.test.ts`、`tool-event.test.ts`、
