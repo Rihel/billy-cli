@@ -157,6 +157,17 @@ function ConversationMenu(props: {
   )
 }
 
+/**
+ * 每个工作区分组默认露出几个会话。
+ *
+ * 会话多的组（几十上百条）全铺开会把左侧导轨变成一堵长墙：默认 5 条，其余折在
+ * 「展开其余 N 个会话」后面，点开再看、可再收起。**当前活动会话被前 5 条挡在外面时，
+ * 那一组会强制展开** —— 免得"我正在看的会话被折叠藏起来"。
+ *
+ * 与整组折叠（`collapsed`）是两层：那个管"看不看这一组"，这个管"组里露 5 条还是全部"。
+ */
+const GROUP_VISIBLE_LIMIT = 5
+
 export function ConversationGroupList({
   variant,
   groups,
@@ -180,10 +191,39 @@ export function ConversationGroupList({
    */
   const fullyLoaded = !list.hasNextPage
 
+  /** 已「展开其余」的分组 key（空 = 都只露前 5 条） */
+  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set())
+
+  const toggleGroupExpanded = (key: string): void => {
+    setExpandedGroups((previous) => {
+      const next = new Set(previous)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
   return (
     <>
       {groups.map((group) => {
         const isCollapsed = collapsed.has(group.key)
+        /**
+         * 当前会话是不是被前 5 条挡在外面：是就把这一组**强制展开**。
+         *
+         * 判据用下标而不是"是不是本组"：正常情况（刚聊完的会话在最前）不展开，
+         * 保持"只露 5 条"；从搜索结果 / 旧链接跳进一条很靠后的会话时才展开，
+         * 保证"我正在看的会话"一定看得见。
+         */
+        const activeIndex = group.conversations.findIndex(
+          (conversation) => pathname === conversationPath(conversation.id),
+        )
+        const mustExpand = activeIndex >= GROUP_VISIBLE_LIMIT
+        const isExpanded = expandedGroups.has(group.key) || mustExpand
+        /** 收起时只露前 5 条；展开后全部露出（当前已加载的那些） */
+        const visibleConversations = isExpanded
+          ? group.conversations
+          : group.conversations.slice(0, GROUP_VISIBLE_LIMIT)
+        const hiddenCount = group.conversations.length - visibleConversations.length
         return (
           <div key={group.key} className="flex flex-col pb-1">
             {/*
@@ -292,7 +332,7 @@ export function ConversationGroupList({
             ) : null}
 
             {!isCollapsed &&
-              group.conversations.map((conversation) => {
+              visibleConversations.map((conversation) => {
                 const active = pathname === conversationPath(conversation.id)
                 // 相对时间（用户口径）：列表扫的是"新旧"，不是具体时刻 ——
                 // 超过一周自动回落成日期（见 `relativeTimeText`）
@@ -380,6 +420,20 @@ export function ConversationGroupList({
                   </div>
                 )
               })}
+
+            {/* 组内超过 5 条才需要这行：展开后全部露出（再点收起）；当前会话被挡在外时不给收起 */}
+            {!isCollapsed && group.conversations.length > GROUP_VISIBLE_LIMIT && !mustExpand ? (
+              <button
+                type="button"
+                onClick={() => toggleGroupExpanded(group.key)}
+                className={cn(
+                  'w-full rounded-md py-1.5 pr-2 text-left text-xs text-muted-foreground hover:text-foreground',
+                  drawer ? 'pl-3' : 'pl-9',
+                )}
+              >
+                {isExpanded ? '收起' : `展开其余 ${hiddenCount} 个会话`}
+              </button>
+            ) : null}
           </div>
         )
       })}
