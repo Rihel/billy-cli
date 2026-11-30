@@ -59,6 +59,14 @@ export const ConversationAutoScroll = ({
   return null
 }
 
+/**
+ * 滚动上下文（`scrollRef` / `scrollToBottom` / `isAtBottom`）。
+ *
+ * 会话侧边的滚动控件（轮次指示器 / 迷你地图）需要读滚动位置、按需定位到某一轮时，
+ * 在 `<Conversation>` 子树里直接取；不向外暴露 `use-stick-to-bottom` 的包名。
+ */
+export { useStickToBottomContext } from 'use-stick-to-bottom'
+
 export type ConversationContentProps = ComponentProps<typeof StickToBottom.Content>
 
 export const ConversationContent = ({ className, ...props }: ConversationContentProps) => (

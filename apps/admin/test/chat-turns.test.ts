@@ -3,7 +3,8 @@ import type { ChatMessageState } from '../src/app/(app)/(standalone)/main/ai/cha
 import { groupChatTurns } from '../src/app/(app)/(standalone)/main/ai/chat/chat-turns.ts'
 
 /**
- * 按用户消息切轮次：吸顶的包含块就是这一轮，气泡才能「这一轮读到哪里都钉着、下一轮顶走」。
+ * 按用户消息切轮次：轮次是右侧指示器的锚点（一个容器一根 mark），
+ * 所以「一条用户消息 + 它的回答 = 一轮」这条边界必须稳定。
  */
 const message = (id: string, role: 'user' | 'assistant'): ChatMessageState =>
   ({ id, role }) as ChatMessageState
@@ -30,7 +31,7 @@ describe('groupChatTurns', () => {
     expect(turns.every((turn) => turn.messages.length === 1)).toBe(true)
   })
 
-  it('历史里前置的助手消息自成一组（不产生吸顶气泡）', () => {
+  it('历史里前置的助手消息自成一组（仍然占一根 mark）', () => {
     const turns = groupChatTurns([message('a0', 'assistant'), message('u1', 'user')])
 
     expect(turns.map((turn) => turn.key)).toEqual(['a0', 'u1'])

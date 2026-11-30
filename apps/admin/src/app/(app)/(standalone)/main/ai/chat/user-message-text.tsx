@@ -8,19 +8,11 @@ import { collapsedMaxHeightOf, isOverflowing, resolveLineHeightPx } from './user
 /**
  * 用户消息正文（纯文本）：默认最多 10 行，超出才给「展开 / 收起」。
  *
- * 时间线里的每条用户消息与顶部吸顶条共用这一份 —— 同一段话在两处必须同一口径折叠，
- * 否则会让人以为某处丢了内容。
- *
- * `variant='sticky'`：按钮浮在右上角。吸顶条展开后可能比视口还高，按钮放在底部会滚出
- * 可视区、收不回来（用户口径是"展开不限高"，所以按钮必须钉在顶部）。
+ * 折叠按「行高 × 10」实测像素上限 + `scrollHeight` 判溢出，不用 `-webkit-line-clamp`：
+ * 用户消息是 `whitespace-pre-wrap`，line-clamp 对用户自己打的换行计数不稳（Safari）。
+ * 展开不限高，按钮贴在正文下方右侧（与复制行同一侧），不打断阅读起点。
  */
-export function UserMessageText({
-  text,
-  variant = 'inline',
-}: {
-  text: string
-  variant?: 'inline' | 'sticky'
-}) {
+export function UserMessageText({ text }: { text: string }) {
   const ref = useRef<HTMLParagraphElement | null>(null)
   const [expanded, setExpanded] = useState(false)
   const [overflowing, setOverflowing] = useState(false)
@@ -48,22 +40,6 @@ export function UserMessageText({
   // 已经展开过就保留入口：窗口变宽后不再溢出时，用户仍可以收回去
   const collapsible = overflowing || expanded
 
-  /** 展开 / 收起按钮：吸顶条浮在右上角（条可能比视口高），时间线里贴右下角 */
-  const toggleButton = (extra: string) => (
-    <button
-      type="button"
-      aria-expanded={expanded}
-      onClick={() => setExpanded((value) => !value)}
-      className={cn(
-        'inline-flex items-center gap-1 rounded text-[11px] text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-        extra,
-      )}
-    >
-      {expanded ? <ChevronUpIcon className="size-3" /> : <ChevronDownIcon className="size-3" />}
-      {expanded ? '收起' : '展开'}
-    </button>
-  )
-
   return (
     <div className="relative space-y-1">
       <p
@@ -71,19 +47,27 @@ export function UserMessageText({
         className={cn(
           'break-words whitespace-pre-wrap lg:break-normal',
           !expanded && 'overflow-hidden',
-          variant === 'sticky' && collapsible && 'pr-14',
         )}
         {...(expanded ? {} : { style: { maxHeight: maxHeight ?? undefined } })}
       >
         {text}
       </p>
       {collapsible ? (
-        variant === 'sticky' ? (
-          toggleButton('absolute top-0 right-0 bg-card/90 px-1.5 py-0.5 backdrop-blur')
-        ) : (
-          // 与用户消息的复制行同一侧（右侧），不打断正文的阅读起点
-          <div className="flex justify-end">{toggleButton('')}</div>
-        )
+        <div className="flex justify-end">
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((value) => !value)}
+            className="inline-flex items-center gap-1 rounded text-[11px] text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            {expanded ? (
+              <ChevronUpIcon className="size-3" />
+            ) : (
+              <ChevronDownIcon className="size-3" />
+            )}
+            {expanded ? '收起' : '展开'}
+          </button>
+        </div>
       ) : null}
     </div>
   )

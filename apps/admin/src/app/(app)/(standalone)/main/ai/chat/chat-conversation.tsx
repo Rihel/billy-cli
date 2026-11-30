@@ -26,6 +26,7 @@ import {
   Sheet,
   SheetContent,
   SheetTitle,
+  cn,
   toastError,
   toastSuccess,
   useImageLightbox,
@@ -72,6 +73,7 @@ import { markAdoptedConversation, NEW_CONVERSATION_SLUG } from './routes'
 import { ModelPicker } from './model-picker'
 import { ChatMessage } from './message-row'
 import { groupChatTurns } from './chat-turns'
+import { TurnNavigator } from './turn-navigator'
 import {
   useActiveSubAgentName,
   useChatMessages,
@@ -763,8 +765,11 @@ export function ChatConversation({ conversationId }: { conversationId: string })
   const messageStates = useChatMessages()
 
   /**
-   * 按用户消息切轮次：用户气泡的 `sticky` 以「这一轮」为包含块 ——
-   * 读一轮的回答时它钉在列顶部，下一轮的气泡到达顶部时把它顶走。
+   * 按用户消息切轮次：一轮 = 一条用户消息 + 它后面的回答。
+   *
+   * 轮次是右侧指示器的锚点（`turn-navigator.tsx`）：一个 DOM 容器 = 一根 mark，
+   * 点击 mark 滚到这个容器。用户气泡本身**不再吸顶**（2026-11-30 起），
+   * 位置感交给指示器 —— 吸顶会遮住正在读的回答，长会话里更明显。
    */
   const turns = useMemo(() => groupChatTurns(messageStates), [messageStates])
 
@@ -1610,7 +1615,8 @@ export function ChatConversation({ conversationId }: { conversationId: string })
                     {/* 消息列表自身不画外框：白纸已经把这一栏与画布分开，气泡 / 工具卡各自带层次，
                         再给列表加边框只会把界面切成一块块 */}
                     <Conversation
-                      className="min-h-0 flex-1"
+                      // `@container`：右侧指示器的预览卡按会话栏宽度收口（`100cqw`）
+                      className="@container min-h-0 flex-1"
                       /**
                        * 只有**流式输出**才用平滑跟随；其余内容长高一律瞬间到位。
                        *
@@ -1627,7 +1633,13 @@ export function ChatConversation({ conversationId }: { conversationId: string })
                       `max-w-4xl`：白纸最宽可到 1000px+，正文铺满一行会让眼睛来回扫；
                       限宽后消息列与输入框同宽、居中，宽屏下也不会"文字从左墙贴到右墙" */}
                       <ConversationAutoScroll trigger={lastUserMessageId} />
-                      <ConversationContent className="mx-auto w-full max-w-4xl gap-5 px-3 py-4">
+                      <ConversationContent
+                        // 右侧给指示器留 48px（右边距 16 + tick 20 + 12 间隙），窄栏正文不从 mark 下面穿过去
+                        className={cn(
+                          'mx-auto w-full max-w-4xl gap-5 px-3 py-4',
+                          turns.length >= 2 && 'sm:pr-12',
+                        )}
+                      >
                         {loading && messageStates.length === 0 ? (
                           <p className="p-3 text-xs text-muted-foreground">正在加载会话历史…</p>
                         ) : messageStates.length === 0 && viewMessages.length > 0 ? (
@@ -1647,9 +1659,15 @@ export function ChatConversation({ conversationId }: { conversationId: string })
                             </div>
                           </ConversationEmptyState>
                         ) : (
-                          turns.map((turn) => (
-                            // 一轮一个容器：气泡吸顶的范围被限制在这一轮内，下一轮的气泡接替它
-                            <div key={turn.key} className="flex flex-col gap-5">
+                          turns.map((turn, turnIndex) => (
+                            // 一轮一个容器：既是正文的分组，也是右侧指示器的锚点
+                            // （`data-turn-index` 与 mark 一一对应，点击时按它定位）
+                            <div
+                              key={turn.key}
+                              className="flex flex-col gap-5"
+                              data-turn-index={turnIndex}
+                              data-turn-key={turn.key}
+                            >
                               {turn.messages.map((message) => {
                                 // 只给"真的用得上"的行挂回调：其余行拿到稳定的 undefined，memo 才不会每帧失效
                                 const needsPlan = message.plan !== null
@@ -1677,8 +1695,6 @@ export function ChatConversation({ conversationId }: { conversationId: string })
                                     {...(needsSubAgent ? { onOpenSubAgent: openSubAgentTab } : {})}
                                     // 计划卡 / 问题卡固定在输入框上方，消息流里不再重复
                                     showTrailingCards={false}
-                                    // 用户气泡是这一轮的标题：滚动读回答时钉在列顶部，下一轮顶走它
-                                    pinned={message.role === 'user'}
                                   />
                                 )
                               })}
@@ -1686,6 +1702,8 @@ export function ChatConversation({ conversationId }: { conversationId: string })
                           ))
                         )}
                       </ConversationContent>
+                      {/* 右侧轮次指示器：替代原来的用户气泡吸顶（≥2 轮、非手机才出现） */}
+                      <TurnNavigator turns={turns} />
                       <ConversationScrollButton />
                     </Conversation>
 
