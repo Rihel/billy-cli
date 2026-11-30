@@ -65,7 +65,7 @@
 | [token-cost-model](token-cost-model.md) | skill 只占工具输出 1%–3%，成本主项是「调用次数 × 累积上下文」 | 免核 | 2026-10-25 |
 | [ai-subagent-card-state](ai-subagent-card-state.md) | 子助手卡状态以库里子 run 为终态权威；实时块会停在起跑快照（父流关闭 / 唤醒轮清空），历史 part 的 status 也是起跑快照 | 必核 | 2026-11-15 |
 | [ai-chat-render-state](ai-chat-render-state.md) | 会话页按 part 类型增量归约成渲染单元；逐帧增量走 transient（后端不改），渲染期不再扫 parts；子 agent 过程在主区 tab 条（右栏已无该 tab） | 抽核 | 2026-11-15 |
-| [ai-chat-right-panel](ai-chat-right-panel.md) | 右栏四 tab 的取数源；主区切子 agent tab 时右栏按 `activeRunId` 换作用域（系统指令/技能/任务），文件仍按根会话 | 必核 | 2026-11-15 |
+| [ai-chat-right-panel](ai-chat-right-panel.md) | 右栏是资源管理器：导航项（系统指令/技能/任务 + 两棵文件树）按 `activeRunId` 换作用域，文件仍按根会话；预览顶栏「全屏」开旧弹窗（带文件树/顶栏/底栏），纯内容全屏在弹窗内 | 必核 | 2026-11-30 |
 | [ai-chat-route-remount](ai-chat-route-remount.md) | 会话页 `new → 真实 id` 的 replace 会重挂载页面子树，`useState` 全丢（选择类状态要存 React 之外） | 抽核 | 2026-10-27 |
 | [ai-memory-module](ai-memory-module.md) | 短期 thread 落 Redis（按 token 预算、定时清理、续跑回灌）、长期 `ai_memories`；注入走 system 消息 + 快照记 ids | 抽核 | 2026-11-14 |
 | [ai-skills-loading](ai-skills-loading.md) | 技能：我们只发现/校验/授权路径，正文与 references 由 Mastra 按需读；`catalog/` 现有内置 `html-page`、另加载 `~/.agents/skills`（每轮约 +11k token）；有清单 ≠ 会主动用 | 抽核 | 2026-11-12 |
@@ -114,7 +114,7 @@
 | [workspace-runtime](workspace-runtime.md) | 执行环境三层（界面选 / 部署限 / 探测证）：默认沙箱、不可用兜底 local；出参 `runtime` 是唯一事实 | 必核 | 2026-11-12 |
 | [env-config](env-config.md) | 环境变量：`.env` 覆盖真实进程环境（dotenv override）、每 app 只声明自己分片、端口别名与模板布局、已删死键 | 必核 | 2026-11-20 |
 | [infra-optional-degradation](infra-optional-degradation.md) | 对象存储未配置/不可达不拦启动；`AGENT_COMMAND_WORK_DIR` 在启动与执行前自愈；问答取消走 `resumeStream({cancelled:true})` | 必核 | 2026-11-11 |
-| [ai-chat-scroll](ai-chat-scroll.md) | 进会话自己滑到底：占位让历史加载变成「第二次长高」，走的是 `resize` 不是 `initial`；非流式一律 instant | 抽核 | 2026-11-13 |
+| [ai-chat-scroll](ai-chat-scroll.md) | 进会话自己滑到底走 `resize` 不是 `initial`；2026-11-30 起用户气泡不吸顶，右侧轮次指示器（移植 DSH `TurnNavigator`）负责定位 | 抽核 | 2026-11-30 |
 | [ai-chat-running-state](ai-chat-running-state.md) | 续流必须带 conversationId（否则串流）；运行中灯走 `ai:owner` 事件驱动 + 重连对账（不再轮询）；停止支持 runId/conversationId 二选一并挡恢复 1.5s | 抽核 | 2026-11-23 |
 | [engineering-toolchain](engineering-toolchain.md) | oxlint + oxfmt + lefthook：0/0 门禁、oxfmt 0.x 钉版本、Windows sh 转义的坑 | 必核 | 2026-11-13 |
 | [packages-layout](packages-layout.md) | 5 个包按运行时分层且单消费者；build 0.9s / typecheck 1.2s，拆包无收益，问题是依赖卫生与入口 | 抽核 | 2026-11-13 |

@@ -1,23 +1,30 @@
-# 会话页右栏：五个 tab 的取数源与"子助手作用域"
+# 会话页右栏：导航取数源、子助手作用域与文件全屏预览
 
 > **查证优先级：必核** —— 取数路径 / 字段 / 快照机制类结论，改动 chat 目录或 agent-runner 后重核。
 
-## 结论（2026-11-15）
+## 结论（2026-11-15；2026-11-29 布局改版、2026-11-30 补全屏入口）
 
-右栏（`right-panel.tsx`）五个 tab 的主语**跟着主区 tab 条走**（`activeRunId`）：
+右栏（`right-panel.tsx`）自 2026-11-29 起是「左侧竖向导航 + 右侧内容」的资源管理器
+（三栏 1:2:3 的第三段）。导航项的主语**跟着主区 tab 条走**（`activeRunId`）：
 
-| tab | 主会话 | 切到子 agent tab 时 |
+| 导航项 | 主会话 | 切到子 agent tab 时 |
 | --- | --- | --- |
 | 系统指令 | `POST /agent/instructions` 的会话快照 / 静态定义 | 同一接口传**子会话 id** → 我们交给子助手的完整指令（原稿 + 能力边界） |
 | 技能 | 会话消息 parts 里 `skill` 工具调用 | 子 run 自己时间线派生（同一函数 `activatedSkillsOf`） |
 | 任务 | `conversationPlanOf` 合流的当前计划 | `request_snapshot.task`（目标）+ 子 run 自己的 `plan` 事件 |
-| 文件 | 根会话文件树（`aiFiles`，OSS 持久） | **不切**：子助手写的就是父工作区 |
-| 工作区 | 本地工作区清单（`POST /agent/file/workspace`，一次全量 + 前端建树） | **不切**：同上，并在面板里注明 |
+| 文件（`FilesGroup view="session"`） | 根会话文件树（`aiFiles`，OSS 持久） | **不切**：子助手写的就是父工作区 |
+| 工作区（`FilesGroup view="workspace"`） | 本地工作区清单（`POST /agent/file/workspace`，一次全量 + 前端建树） | **不切**：同上 |
 
-`文件` / `工作区` 是**两个平级 tab**（2026-11-15 起，原先是同一个 tab 里的分段切换）；
+`文件` / `工作区` 是导航里**两棵独立的树**（2026-11-29 从两个平级 tab 改为资源管理器分组），
+点文件在右侧内嵌预览。
 两者都走「一次拿全量、前端 `buildWorkspaceTree` 拼树」，不分页 —— 分页只保留给模型工具 `workspace-files`。
-工作区那棵树**虚拟滚动**：`flattenWorkspaceRows` 先按折叠状态拍平成一维行，再交给 `@repo/ui` 的
-`DataList`（react-virtuoso）。树要改结构时先看这个函数，别在递归里直接渲染。
+工作区树**直接渲染当前可见行**（`flattenWorkspaceRows` 先按折叠状态拍平；2026-11-29 去掉 Virtuoso），
+不再虚拟滚动。树要改结构时先看这个函数，别在递归里直接渲染。
+
+**全屏预览（2026-11-30）**：内嵌预览顶栏最右的「全屏」把当前文件所在那棵树交给 `FilePreviewDialog`，
+打开的是**旧弹窗默认形态**（弹窗本身全视口：左文件清单 + 顶栏 + 底栏都在）；要纯内容再用弹窗内的
+「全屏」（`F` / `Esc` 先退全屏）。弹窗里切文件走 `useFileExplorer.selectAt`（只改 `selected`），
+右栏选中与内嵌预览同步，正文查询 / 下载 / 删除复用同一条链路。
 
 关键事实（不是猜测）：
 
@@ -48,6 +55,8 @@
 grep -n "withCapabilityTail\|kind: TimelineKind.System" apps/agent-runtime/src/modules/ai/runtime/agent-runner.ts
 grep -n "unrecorded\|latestSystemPrompt" apps/main/src/modules/ai-admin/conversation/conversation.service.ts
 grep -n "activeRunId\|useSubAgentScope" "apps/admin/src/app/(app)/(standalone)/main/ai/chat/right-panel.tsx"
+grep -n "previewQueue\|selectAt\|FilePreviewDialog" "apps/admin/src/app/(app)/(standalone)/main/ai/chat/file-explorer.tsx"
+grep -n "usePreviewFullscreen" apps/admin/src/components/file-preview-dialog.tsx apps/admin/src/components/preview-fullscreen.tsx
 ```
 
 ## 失效信号
