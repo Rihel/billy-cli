@@ -13,12 +13,14 @@ import {
   EyeOffIcon,
   FolderIcon,
   ListTreeIcon,
+  Maximize2Icon,
   RefreshCwIcon,
   Trash2Icon,
 } from 'lucide-react'
 import type { ServerClient } from './data'
 import {
   FilePreviewBody,
+  FilePreviewDialog,
   isHtml,
   isMarkdown,
   isPreviewTextItem,
@@ -118,6 +120,17 @@ export interface FileExplorer {
   previewItem: PreviewDialogItem | null
   previewText: string | null
   previewLoading: boolean
+  /**
+   * 全屏预览（`FilePreviewDialog`）的队列：当前文件所在那棵树的全部文件，
+   * 顺序与树从上到下一致（会话文件走 `flattenSessionFiles`，工作区走清单顺序）。
+   */
+  previewQueue: ExplorerFile[]
+  /** 队列项 → 弹窗条目（与内嵌预览共用同一个 `toPreviewItem`） */
+  previewQueueItems: PreviewDialogItem[]
+  /** 当前文件在队列里的下标；不在队列里为 -1 */
+  previewQueueIndex: number
+  /** 按队列下标切换当前文件（弹窗里上下切换 / 点文件树时右栏选中同步跟着走） */
+  selectAt: (index: number) => void
   download: (file: ExplorerFile) => void
   remove: (file: ExplorerFile) => void
 }
@@ -197,6 +210,33 @@ export function useFileExplorer({
     if (!selected) return null
     return toPreviewItem(client, conversationId, selected)
   }, [selected, client, conversationId])
+
+  /**
+   * 全屏预览的队列：当前文件所在那棵树（会话文件 / 工作区）的全部文件。
+   *
+   * 点「全屏」时把整条队列交给 `FilePreviewDialog`：弹窗里的文件树、上一个 / 下一个都走它；
+   * 弹窗里切文件走 `selectAt`，右栏的选中同步跟着走 —— 关掉弹窗看到的就是刚看的那份，
+   * 而不是"弹窗里翻到第十个、右栏还停在第一个"。
+   */
+  const selectedSource = selected?.source ?? null
+  const previewQueue = useMemo<ExplorerFile[]>(() => {
+    if (selectedSource === null) return []
+    return selectedSource === 'ai'
+      ? sessionFiles.map(sessionFileOf)
+      : workspaceItems.map(workspaceFileOf)
+  }, [selectedSource, sessionFiles, workspaceItems])
+  const previewQueueItems = useMemo(
+    () => previewQueue.map((file) => toPreviewItem(client, conversationId, file)),
+    [previewQueue, client, conversationId],
+  )
+  const previewQueueIndex = selected
+    ? previewQueue.findIndex((file) => file.id === selected.id)
+    : -1
+  /** 弹窗里切文件：只换选中，正文查询 / 下载 / 删除都复用同一条链路 */
+  const selectAt = (index: number): void => {
+    const next = previewQueue[index]
+    if (next) setSelected(next)
+  }
 
   const textQuery = useQuery({
     queryKey: ['ai', 'file-preview', conversationId ?? 'none', selected?.id ?? 'none'],
@@ -306,6 +346,10 @@ export function useFileExplorer({
     previewItem,
     previewText: textQuery.data?.text ?? null,
     previewLoading: textQuery.isLoading,
+    previewQueue,
+    previewQueueItems,
+    previewQueueIndex,
+    selectAt,
     download,
     remove: (file) => {
       if (file.fileId) removeMutation.mutate(file.fileId)
@@ -658,23 +702,69 @@ function FileRow({
 /** 预览区：没选中文件时的空态 */
 export function FilePreviewPane({ explorer }: { explorer: FileExplorer }) {
   const file = explorer.selected
-  if (!file || !explorer.previewItem) {
+  const item = explorer.previewItem
+  /**
+   * 全屏预览弹窗是否打开。
+   *
+   * 状态挂在这一层（不随选中文件重挂）：弹窗里上下切换文件只换 `selected`，
+   * 弹窗本身不能被 `key={file.id}` 一起卸载 —— 否则翻到下一个文件窗就没了。
+   */
+  const [fullscreenOpen, setFullscreenOpen] = useState(false)
+  if (!file || !item) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center px-6 text-center text-xs text-muted-foreground">
         从左侧选一个文件，这里直接显示内容。
       </div>
     )
   }
+  const queueIndex = explorer.previewQueueIndex
+  /**
+   * 队列里找不到当前文件（例如刚刷新完、文件已被删/改名）时退化成"只看这一份"：
+   * 顶栏按钮点下去必须有反应，不能因为队列对不上就什么都不发生。
+   */
+  const dialogItems = queueIndex >= 0 ? explorer.previewQueueItems : [item]
+  const dialogIndex = queueIndex >= 0 ? queueIndex : 0
+  const targetOf = (id: string): ExplorerFile | null =>
+    explorer.previewQueue.find((candidate) => candidate.id === id) ?? (file.id === id ? file : null)
   return (
-    <FilePreviewContent
-      key={file.id}
-      file={file}
-      item={explorer.previewItem}
-      text={explorer.previewText}
-      loading={explorer.previewLoading}
-      onDownload={() => explorer.download(file)}
-      onRemove={() => explorer.remove(file)}
-    />
+    <>
+      <FilePreviewContent
+        key={file.id}
+        file={file}
+        item={item}
+        text={explorer.previewText}
+        loading={explorer.previewLoading}
+        onDownload={() => explorer.download(file)}
+        onRemove={() => explorer.remove(file)}
+        onFullscreen={() => setFullscreenOpen(true)}
+      />
+      {/*
+        全屏预览 = 打开旧的预览弹窗：它本身就是全视口弹窗，左侧文件清单、顶栏（文件名 / 计数 /
+        预览↔代码 / 上一个下一个 / 删除 / 全屏）、底栏（复制 / 下载）都在。要再收掉 chrome 只看内容，
+        用弹窗顶栏的「全屏」（F / Esc 退全屏）。弹窗里切文件走 `selectAt`，右栏选中同步。
+      */}
+      {fullscreenOpen ? (
+        <FilePreviewDialog
+          items={dialogItems}
+          index={dialogIndex}
+          onIndexChange={explorer.selectAt}
+          onClose={() => setFullscreenOpen(false)}
+          onDownload={(dialogItem) => {
+            const target = targetOf(dialogItem.id)
+            if (target) explorer.download(target)
+          }}
+          onRemove={(dialogItem) => {
+            const target = targetOf(dialogItem.id)
+            if (!target) return
+            explorer.remove(target)
+            // 删掉的那份不在队列里了，别让弹窗停在一个不存在的文件上
+            setFullscreenOpen(false)
+          }}
+          text={explorer.previewText}
+          loading={explorer.previewLoading}
+        />
+      ) : null}
+    </>
   )
 }
 
@@ -685,6 +775,7 @@ function FilePreviewContent({
   loading,
   onDownload,
   onRemove,
+  onFullscreen,
 }: {
   file: ExplorerFile
   item: PreviewDialogItem
@@ -692,6 +783,8 @@ function FilePreviewContent({
   loading: boolean
   onDownload: () => void
   onRemove: () => void
+  /** 全屏预览（打开旧预览弹窗：文件树 + 顶栏 + 底栏，弹窗内可再切纯内容全屏） */
+  onFullscreen: () => void
 }) {
   const [codeMode, setCodeMode] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -785,6 +878,16 @@ function FilePreviewContent({
               删除
             </ConfirmAction>
           ) : null}
+          {/* 全屏预览：和预览弹窗头部的全屏入口一样摆在最右 */}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title="全屏预览"
+            aria-label="全屏预览"
+            onClick={onFullscreen}
+          >
+            <Maximize2Icon className="size-3.5" />
+          </Button>
         </div>
       </header>
 
@@ -805,6 +908,8 @@ function toPreviewItem(
     path: file.path,
     mediaType: file.mediaType,
     bytes: file.bytes,
+    // 工作区文件走另一套生命周期，弹窗里不给删除入口（与内嵌预览的 canRemove 同口径）
+    removable: file.source === 'ai' && Boolean(file.fileId),
     // 桶私有：二进制一律按需签短时地址；文本走 preview 接口，Office 走 loadBytes
     url: null,
     loadUrl:
