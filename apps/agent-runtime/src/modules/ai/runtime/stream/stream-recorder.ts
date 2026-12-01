@@ -36,6 +36,20 @@ export interface RecorderOptions {
   isKnownTool?: (toolKey: string) => boolean
 }
 
+/** 流结束时判定这一轮是否失败：优先取 error chunk，其次看最后一步的 finishReason。
+ *
+ * AI SDK 把上游失败作为 `error` chunk 发出来（不抛异常），所以 `catch` 收不到；
+ * 编排层必须在成功收尾前调用这里，否则「模型挂了」会被记成 succeeded。
+ */
+export const streamFailureOf = (
+  persisted: { errorText: string | null },
+  steps: StepLikeLite[] | undefined | null,
+): string | null => {
+  if (persisted.errorText) return persisted.errorText
+  const last = Array.isArray(steps) ? steps[steps.length - 1] : undefined
+  return last?.finishReason === 'error' ? '模型调用失败（上游未返回内容）' : null
+}
+
 /**
  * 工具**把失败当结果返回**时，从出参里认出这次失败。
  *

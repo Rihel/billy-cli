@@ -8,6 +8,7 @@ import {
 } from '../../stream/stream-response.js'
 import { TurnWatchdog } from '../turn-watchdog.js'
 import { openTurnStream, pipeTurnStream } from '../../stream/turn-stream.js'
+import { streamFailureOf } from '../../stream/stream-recorder.js'
 import { prepareRuntime, prepareTurn } from '../turn-preparer.js'
 import { finishFailedTurn, finishSucceededTurn, finishSuspendedTurn } from '../turn-finalizer.js'
 import { writeQueuedAck } from '../../queue/queued-ack.js'
@@ -92,6 +93,8 @@ export class StreamTurnService {
     let unsubscribeStop: (() => void) | null = null
     /** 响应头是否已经发出（决定失败时是「抛回 HTTP」还是「按 SSE 收尾」） */
     let streamStarted = false
+    /** 流里出现过的错误（录制器已落过错误卡，catch 不再重复落一行） */
+    let streamError: string | null = null
     /** 看护：心跳续租（写 SSE 注释帧）+ 首 token 超时 */
     const watchdog = new TurnWatchdog({
       runs: this.host.runs,
@@ -233,6 +236,9 @@ export class StreamTurnService {
       // 直接读 `output.steps` 会拿到 undefined（踩过的崩点，见 stream-result.ts 的注释）
       const steps = (await readStreamSteps(output)) as unknown as StepLike[]
       const persisted = await recorder.finish(steps)
+      // 上游失败时 AI SDK 只发 error chunk、不抛异常：不在这里翻成失败，整个 run 会被记成 succeeded
+      streamError = streamFailureOf(persisted, steps)
+      if (streamError) throw new Error(streamError)
       // 记忆抽取仍在收尾（要读完整一轮）；命名已与主回答并行跑完，这里只等它并账
       const extracted = await this.host.extractMemory({
         conversationId: conversation.id,
@@ -324,6 +330,7 @@ export class StreamTurnService {
               : 'ai.stream.failed',
           writeTitle: true,
           clearActiveStream: true,
+          skipErrorRow: streamError !== null,
         },
       )
 

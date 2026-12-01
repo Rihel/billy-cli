@@ -17,6 +17,7 @@
 | 计量 | `model_gateway_usage`（价格快照 + cost_micros + 归因头）；key 池 `ai_provider_keys` + Redis 冷却/额度 |
 | 同步/测试 | 已迁网关：`POST /internal/providers/{list-models,test}`；main 只 upsert / 返回结果 |
 | 供应商画像 | `PROVIDER_ENDPOINTS` 已从两个 app 的 provider-adapters 收到 `@repo/shared`（含 chatPath / authStyle） |
+| 首字节前重试 | 429/401/5xx **换 key** 重试一次；**连接错误**（ECONNRESET / 代理断流）也重试一次（2026-12-01 加）；写头后不再重试 |
 
 **Ollama 本地验证**（无需密钥；列模型走 `/api/tags`，probe 对无鉴权协议允许空 key）：
 1. DB 里插 `ai_providers(kind='ollama', base_url='http://127.0.0.1:11434')` + `ai_models(model_key='qwen3.8:27b')`；

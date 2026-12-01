@@ -15,6 +15,9 @@
   `state='denied'`，入参不合法 → `invalid`，其余 → `output-error`。工具把失败当结果返回
   （出参顶层 `ok:false`）→ 仍落 `output-error` + `isError:true`，客户端那份片段也换成 `tool-output-error`。
   **`ok:false` 的语义是"这次没做到"**；只是结果不合格请用 `valid` / `errors` 字段。
+- **收尾口径**：AI SDK 把上游失败落成 `error` chunk、**不抛异常**，`stream-turn` 的 `catch` 收不到；
+  流式 / 队列 / 续跑 / 子 agent 收尾前必须看 `recorder.finish()` 的 `errorText`（或最后一步
+  `finishReason='error'`），翻成失败收尾，否则 run 会记成 `succeeded`（2026-12-01 修，`streamFailureOf`）。
 - **快照**：`request_snapshot` 在**调模型之前**落库（成功/失败/超时都有）；看门狗对没有快照的行补
   `{ failure: { stage, code, reason }, context: null }`。
 
@@ -22,7 +25,8 @@
 
 ```bash
 # 1) 写入点还在不在
-grep -n "firstOutputAtMs\|durationMs: meta" apps/agent-runtime/src/modules/ai/runtime/stream-recorder.ts
+grep -n "firstOutputAtMs\|durationMs: meta\|streamFailureOf" apps/agent-runtime/src/modules/ai/runtime/stream-recorder.ts
+grep -n "streamError = streamFailureOf" apps/agent-runtime/src/modules/ai/runtime/agent/turns/stream-turn.service.ts
 grep -n "prepareStep: this.buildPrepareStep" apps/agent-runtime/src/modules/ai/runtime/chat.service.ts
 grep -n "countProgress\|TimeoutReason" apps/agent-runtime/src/modules/ai/runtime/run.repository.ts
 

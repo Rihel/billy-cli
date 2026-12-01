@@ -261,6 +261,10 @@ export const MOCK_TITLE_TEXT = '待办整理周报'
 /** 用户消息里带这个标记时，逐字慢速输出（用于验证"停止"与"断线补发"） */
 export const MOCK_SLOW_MARKER = '[slow]'
 
+/** 用户消息里带这个标记时，模型服务返回 502（模拟上游断连：验证 run 落 failed 而不是 succeeded） */
+export const MOCK_UPSTREAM_ERROR_MARKER = '[upstream-error]'
+export const MOCK_UPSTREAM_ERROR_TEXT = '上游首字节超时或连接中断'
+
 /** 用户消息里带这个标记时，模型**一步**派出 4 个子 agent（验证并行执行与"同时最多 5 个"的闸门） */
 export const MOCK_DELEGATE_PARALLEL_MARKER = '[delegate-parallel]'
 
@@ -723,6 +727,11 @@ export const startMockModelServer = async (): Promise<MockModelServer> => {
       }
       const body = await readBody(req)
       requests.push(body)
+      if (wanted(body, MOCK_UPSTREAM_ERROR_MARKER)) {
+        res.writeHead(502, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ error: { message: MOCK_UPSTREAM_ERROR_TEXT } }))
+        return
+      }
       if (body.stream === true) respondStream(res, body, state)
       else respondJson(res, body, state)
     })()

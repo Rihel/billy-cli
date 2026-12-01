@@ -29,7 +29,8 @@ type RequestHeaders = Record<string, string | string[] | undefined>
  * canonical 对话代理：`POST /v1/models/{modelId}/chat/completions`。
  *
  * 每次上游尝试都：选 key → 转发 → 落一条 `model_gateway_usage`（失败不影响响应）。
- * 首字节前 429/401/5xx 可换 key 重试一次；写头之后不再重试。
+ * 首字节前 429/401/5xx 可换 key 重试一次；**连接在首字节前断开**（ECONNRESET / 超时）也重试一次；
+ * 写头之后不再重试。
  */
 @Injectable()
 export class ChatService {
@@ -112,6 +113,12 @@ export class ChatService {
             durationMs: Date.now() - startedAt,
             attribution,
           })
+          // 首字节前的连接错误（ECONNRESET / 代理断流）多半是瞬时的：换一次连接再试，
+          // 别把一次抖动直接变成 502 交给上层（2026-12-01 实测 15 秒断流，重试一次即可救回）。
+          if (!aborted && attempt < MAX_ATTEMPTS) {
+            await new Promise((resolve) => setTimeout(resolve, 300))
+            continue
+          }
           this.fail(res, 502, aborted ? '客户端已断开' : '上游首字节超时或连接中断')
           return
         }

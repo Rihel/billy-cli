@@ -34,7 +34,7 @@ import { SubAgentResultWriter } from '../subagent/subagent-result.writer.js'
 import { RunRepository } from '../run/run.repository.js'
 import type { RunEntity } from '@repo/db'
 import { KeyedSemaphore } from '../common/keyed-semaphore.js'
-import { StreamRecorder } from '../stream/stream-recorder.js'
+import { StreamRecorder, streamFailureOf } from '../stream/stream-recorder.js'
 import { readStreamSteps, readStreamUsage } from '../stream/stream-result.js'
 import { TimelineRepository } from '../run/timeline.repository.js'
 
@@ -848,29 +848,36 @@ export class AgentRunner {
     const steps = output ? ((await readStreamSteps(output)) as unknown as never[]) : []
     const usage = output ? toUsageRecord(await readStreamUsage(output)) : null
     const persisted = await recorder.finish(steps)
+    /**
+     * 流里出现 error chunk 说明这一步模型没返回内容；不能因为流"正常结束"就把子 run 记成成功。
+     * 错误卡已由录制器落过，这里不再重复写一条。
+     */
+    const streamError = status === RunStatus.Succeeded ? streamFailureOf(persisted, steps) : null
+    const effectiveStatus = streamError ? RunStatus.Failed : status
+    const effectiveError = error ?? streamError
     const durationMs = Date.now() - startedAt
     await this.runs.finish(subRunId, {
-      status,
+      status: effectiveStatus,
       usage,
       stepCount: steps.length,
       toolCallCount: persisted.toolCallCount,
       durationMs,
-      ...(error
+      ...(effectiveError
         ? {
             errorCode: null,
             errorStage: RunErrorStage.Subagent,
-            errorMessage: error,
-            errorDetail: { raw: error },
+            errorMessage: effectiveError,
+            errorDetail: { raw: effectiveError },
           }
         : {}),
     })
-    if (error) {
+    if (effectiveError && !streamError) {
       await this.timelines.append({
         conversationId,
         runId: subRunId,
         role: TimelineRole.System,
         kind: TimelineKind.Error,
-        payload: { message: error, stage: RunErrorStage.Subagent },
+        payload: { message: effectiveError, stage: RunErrorStage.Subagent },
         finishedAt: new Date(),
       })
     }
@@ -915,13 +922,13 @@ export class AgentRunner {
       conversationId,
       name: request.name,
       status:
-        status === RunStatus.Succeeded
+        effectiveStatus === RunStatus.Succeeded
           ? 'succeeded'
-          : status === RunStatus.Canceled
+          : effectiveStatus === RunStatus.Canceled
             ? 'canceled'
             : 'failed',
       result: text,
-      error,
+      error: effectiveError,
       stepCount: steps.length,
       toolCallCount: persisted.toolCallCount,
       usage,
@@ -934,7 +941,7 @@ export class AgentRunner {
       usage,
       durationMs,
       result: text,
-      error,
+      error: effectiveError,
     })
     this.logger.log('ai.subagent.finished', {
       parentRunId: request.envelope.parentRunId,
@@ -944,14 +951,14 @@ export class AgentRunner {
       durationMs,
       tokenTotal: usage ? usageField(usage, 'totalTokens') : null,
     })
-    if (request.async && this.runQueue && status !== RunStatus.Canceled) {
+    if (request.async && this.runQueue && effectiveStatus !== RunStatus.Canceled) {
       void this.enqueueSubAgentWake({
         request,
         subRunId,
         conversationId,
         status: outcome.status,
         text,
-        error,
+        error: effectiveError,
         resultPath: resultFile?.path ?? null,
         resultBytes: resultFile?.bytes ?? null,
         resultLines: resultFile?.lines ?? null,
@@ -959,7 +966,11 @@ export class AgentRunner {
         this.logger.error('ai.subagent.enqueue_failed', { subRunId, error })
       })
     }
-    if (status === RunStatus.Succeeded && this.memoryExtractor && request.envelope.triggeredBy) {
+    if (
+      effectiveStatus === RunStatus.Succeeded &&
+      this.memoryExtractor &&
+      request.envelope.triggeredBy
+    ) {
       // 子会话也有自己的记忆抽取（不阻塞工具结论；失败静默，与主会话同一口径）
       void this.memoryExtractor
         .maybeExtract({

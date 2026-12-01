@@ -284,6 +284,8 @@ export class ResumeTurnService {
 
       const steps = (await readStreamSteps(output)) as unknown as StepLike[]
       const persisted = await recorder.finish(steps)
+      // 上游失败时 AI SDK 只发 error chunk、不抛异常：抛出去交给下面的 catch 落 failed
+      if (persisted.errorText) throw new Error(persisted.errorText)
       const priorUsage = (run.usage ?? null) as Record<string, unknown> | null
       const resumedUsage = await rollUpUsage(
         this.host.runs,

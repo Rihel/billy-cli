@@ -6,6 +6,7 @@ import type { AgentDefinition } from '../../../domain/agents/types.js'
 import { TurnWatchdog } from '../turn-watchdog.js'
 import { openTurnStream, pipeTurnStream } from '../../stream/turn-stream.js'
 import { STREAM_END_MARKER } from '../../stream/stream-response.js'
+import { streamFailureOf } from '../../stream/stream-recorder.js'
 import { prepareRuntime, prepareTurn } from '../turn-preparer.js'
 import { finishFailedTurn, finishSucceededTurn, finishSuspendedTurn } from '../turn-finalizer.js'
 import { classifyModelError } from '../turn-errors.js'
@@ -187,6 +188,8 @@ export class QueueTurnService {
         messageIdRef,
       })
 
+    /** 流里出现过的错误（录制器已落过错误卡，catch 不再重复落一行） */
+    let streamError: string | null = null
     try {
       // 排队过一段时间的用户消息也要登记 / 物化附件（与 `chatStream` 同一入口；失败不阻塞）
       if (origin === 'user' && input.attachments && input.attachments.length > 0) {
@@ -325,6 +328,9 @@ export class QueueTurnService {
 
       const steps = (await readStreamSteps(output)) as unknown as StepLike[]
       const persisted = await recorder.finish(steps)
+      // 上游失败时 AI SDK 只发 error chunk、不抛异常：不在这里翻成失败，整个 run 会被记成 succeeded
+      streamError = streamFailureOf(persisted, steps)
+      if (streamError) throw new Error(streamError)
       // 记忆抽取只属于用户消息（子 agent 唤醒不是用户说的）；命名已与主回答并行跑完
       const extracted =
         origin === 'user'
@@ -408,6 +414,7 @@ export class QueueTurnService {
           logFields: { origin },
           writeTitle: origin === 'user',
           clearActiveStream: false,
+          skipErrorRow: streamError !== null,
         },
       )
     } finally {

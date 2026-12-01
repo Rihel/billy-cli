@@ -43,6 +43,8 @@ import {
   MOCK_PLAN_INITIAL,
   MOCK_SLOW_MARKER,
   MOCK_TITLE_TEXT,
+  MOCK_UPSTREAM_ERROR_MARKER,
+  MOCK_UPSTREAM_ERROR_TEXT,
   type MockModelServer,
   startMockModelServer,
 } from './helpers/mock-model-server.js'
@@ -1206,6 +1208,40 @@ describe('流式链路端到端（mock 模型 + 真实 DB + 真实 Redis）', ()
     }
     expect(peak).toBe(4)
   }, 60_000)
+
+  it('上游返回 502：这一轮落 failed（不是 succeeded），且只留一张错误卡', async () => {
+    const { status, text } = await postStream({
+      message: `模拟上游断连 ${MOCK_UPSTREAM_ERROR_MARKER}`,
+    })
+    expect(status).toBe(200)
+    const conversationId = conversationIdOfSse(text)!
+    expect(conversationId).toBeTruthy()
+    createdConversationIds.push(conversationId)
+
+    /**
+     * AI SDK 会把上游 502 落成 `error` chunk（不抛异常）：收尾必须自己看 errorText，
+     * 否则这一轮会被记成 succeeded（2026-12-01 实测）。
+     */
+    const [row] = await db.dataSource.query<
+      { status: string; error_stage: string | null; error_message: string | null }[]
+    >(
+      `SELECT status, error_stage, error_message FROM runs
+        WHERE conversation_id = $1 AND parent_run_id IS NULL
+        ORDER BY created_at DESC LIMIT 1`,
+      [conversationId],
+    )
+    expect(row?.status).toBe(RunStatus.Failed)
+    expect(row?.error_stage).toBe('model')
+    expect(row?.error_message).toContain(MOCK_UPSTREAM_ERROR_TEXT)
+
+    // 录制器已经落过一张 stage=stream 的卡；失败收尾要跳过，避免两张错误卡
+    const errors = await db.dataSource.query<{ payload: { stage?: string } }[]>(
+      `SELECT payload FROM timelines WHERE conversation_id = $1 AND kind = 'error' ORDER BY seq`,
+      [conversationId],
+    )
+    expect(errors).toHaveLength(1)
+    expect(errors[0]?.payload.stage).toBe('stream')
+  }, 30_000)
 
   it('挂起中的一轮可以主动停止，释放会话', async () => {
     const { status, text } = await postStream({ message: `问完就停 ${MOCK_ASK_MARKER}` })

@@ -121,6 +121,8 @@ export interface FailTurnInput {
   logFields?: Record<string, unknown>
   /** 是否补兜底会话名 */
   writeTitle: boolean
+  /** 录制器已落过 stream 错误行时跳过，避免一张错误卡变两张 */
+  skipErrorRow?: boolean
   /** 是否释放活动流（首轮 catch 需要；无头队列由 finally 统一清理） */
   clearActiveStream: boolean
 }
@@ -185,19 +187,21 @@ export const finishFailedTurn = async (
       : { raw: input.reason },
     durationMs: input.durationMs,
   })
-  await deps.timelines.append({
-    conversationId: input.conversationId,
-    runId: input.runId,
-    role: TimelineRole.System,
-    kind: TimelineKind.Error,
-    payload: {
-      message,
-      stage: RunErrorStage.Model,
-      ...(timeout ? { reason: 'first_token_timeout' } : {}),
-      ...(input.origin ? { origin: input.origin } : {}),
-    },
-    finishedAt: new Date(),
-  })
+  if (!input.skipErrorRow) {
+    await deps.timelines.append({
+      conversationId: input.conversationId,
+      runId: input.runId,
+      role: TimelineRole.System,
+      kind: TimelineKind.Error,
+      payload: {
+        message,
+        stage: RunErrorStage.Model,
+        ...(timeout ? { reason: 'first_token_timeout' } : {}),
+        ...(input.origin ? { origin: input.origin } : {}),
+      },
+      finishedAt: new Date(),
+    })
+  }
   await deps.cascadeStop(input.runId, input.conversationId)
   if (input.writeTitle && deps.writeFallbackTitle) await deps.writeFallbackTitle()
   if (input.clearActiveStream) await deps.runs.setActiveStream(input.runId, null)
