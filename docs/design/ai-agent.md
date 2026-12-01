@@ -1219,7 +1219,7 @@ core bean **不注入 `ToolBuilder`**。子 agent 需要的工具面由**编排�
 > 问答能力（`ask-user-questions`，向用户提问并挂起）**只挂在主 agent 上**，不在子 agent 的工具面里。
 > 子 agent 是临时执行体，没人能回答它 —— 缺信息或要拍板时，它必须把问题和已知前提写进结论交回主 agent。
 >
-> 子 agent **可以并行**（同一步里模型派多个时一起跑），但同一父 run 最多同时跑 3 个，超出的排队；
+> 子 agent **可以并行**（同一步里模型派多个时一起跑），但同一父 run 最多同时跑 5 个，超出的排队；
 > 打开并行的开关是主 agent 的 `toolCallConcurrency: { strategy: 'called' }`，闸门与配额见 §3.14.7。
 
 #### 3.14.3 子 agent 的明细怎么入库（要求 3 的答案）
@@ -1333,7 +1333,7 @@ AI SDK 的 `data-sub-agent` part，和主内容走同一条 SSE：
 | 配置 | 默认 | 作用 |
 | --- | --- | --- |
 | `subAgentMaxPerRun` | 4 | 同一父 run 下的子 run **总数**上限；超出**不抛异常炸整轮**，而是把"配额已满"作为工具结论返回给模型 |
-| 并发（代码常量） | 3 | **同时运行**的子 agent 上限（`SUB_AGENT_MAX_CONCURRENT`）。超出的**排队**，跑完一个再进一个；与总数上限是两回事 |
+| 并发（代码常量） | 5 | **同时运行**的子 agent 上限（`SUB_AGENT_MAX_CONCURRENT`）。超出的**排队**，跑完一个再进一个；与总数上限是两回事 |
 | `subAgentMaxDepth` | 1 | 深度上限（当前工具面已保证为 1，留配置位给将来） |
 | `subAgentMaxSteps` | 沿用 `AGENT_MAX_STEPS` | 单个子 agent 的步数上限 |
 | `subAgentTimeoutMs` | 沿用 `runTimeoutMs`（都为 0 = 不限） | 单个子 agent 的墙钟上限 |
@@ -1345,7 +1345,7 @@ AI SDK 的 `data-sub-agent` part，和主内容走同一条 SSE：
   `ask-user-questions`（挂起类），就会把**整步**工具调用压成串行 —— 这是"子 agent 只能一个一个跑"的直接原因；
   `called` 只让"真的调用了挂起工具的那一步"串行。
 - **并发闸门按父 run 计**（`KeyedSemaphore`，`AgentRunner`）：槽位在子 agent 整个生命周期里占着，
-  成功 / 失败 / 取消都释放；第 4 个在 `acquire` 上排队，不占用配额、也不会被拒。
+  成功 / 失败 / 取消都释放；第 6 个在 `acquire` 上排队，不占用配额、也不会被拒。
 - **配额判定与建子 run 串行**（按父 run 的 promise 队列）：并行后两个调用同时 `count → create`
   会一起看到"还差一个"，一起越过 `maxPerRun`；排队只包这两次 DB 往返，不挡执行。
 

@@ -244,12 +244,12 @@ export const MOCK_TITLE_TEXT = '待办整理周报'
 /** 用户消息里带这个标记时，逐字慢速输出（用于验证"停止"与"断线补发"） */
 export const MOCK_SLOW_MARKER = '[slow]'
 
-/** 用户消息里带这个标记时，模型**一步**派出 4 个子 agent（验证并行执行与"同时最多 3 个"的闸门） */
+/** 用户消息里带这个标记时，模型**一步**派出 4 个子 agent（验证并行执行与"同时最多 5 个"的闸门） */
 export const MOCK_DELEGATE_PARALLEL_MARKER = '[delegate-parallel]'
 
 /**
  * 并行子助手的提示词：带 `[child]` 让 mock 认出是子 agent，带 `[slow]` 让每个孩子
- * 跑得够久（逐字 40ms），测试才能从运行区间上量出"真的重叠、且不超过 3"。
+ * 跑得够久（逐字 40ms），测试才能从运行区间上量出"真的重叠、且不超过 5"。
  */
 const MOCK_SUBAGENT_PROMPT_SLOW = `你是并行测试子助手 ${MOCK_CHILD_MARKER} ${MOCK_SLOW_MARKER}：只做统计，输出结论与口径。`
 
@@ -313,7 +313,7 @@ const DELEGATE_CALL: MockToolCall = {
     reason: MOCK_REASON,
   },
 }
-/** 一步派 4 个子助手：并发闸门是 3，第 4 个必须等前面有一个跑完 */
+/** 一步派 4 个子助手：并发闸门是 5，4 个应当同时跑 */
 const DELEGATE_PARALLEL_CALLS: MockToolCall[] = Array.from({ length: 4 }, (_, index) => ({
   id: `call_mock_delegate_parallel_${index + 1}`,
   name: MOCK_DELEGATE_TOOL,

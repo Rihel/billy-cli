@@ -308,7 +308,7 @@ export class AgentRunner {
      *
      * 限的是"同时跑着的子 run 数"，不是总数（总数仍由工具配置的 `maxPerRun` 管）。
      * 槽位在子 agent 整个生命周期里占着，成功 / 失败 / 取消都从下面的 `finally` 释放；
-     * 第 4 个会在这里排队，等前面任意一个跑完再开始。
+     * 第 6 个会在这里排队，等前面任意一个跑完再开始。
      */
     const parentRunId = envelope.parentRunId
     await this.subAgentSlots.acquire(parentRunId)

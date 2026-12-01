@@ -46,8 +46,10 @@ grep -n "parent_run_id IS NULL" apps/main/src/modules/ai-usage/ai-usage.rollup.s
 
 ## 异步边界与用量口径（2026-11-15 实测修正）
 
-- **并发闸门 ≠ 总数**：`SUB_AGENT_MAX_CONCURRENT = 3`（同时跑，超出的**排队**）、
-  `DEFAULT_MAX_PER_RUN = 4`（一轮总数，超出的**拒绝**）。第 4 个子助手排队 85 秒是正常现象；
+- **并发闸门 ≠ 总数**：`SUB_AGENT_MAX_CONCURRENT = 5`（同时跑，超出的**排队**；2026-11-30 从 3 调到 5）、
+  `DEFAULT_MAX_PER_RUN = 4`（一轮总数，超出的**拒绝**）。超出门槛的子助手排队是正常现象
+  （2026-11-15 实测第 4 个排了 85 秒，撞上 90 秒创建等待被判超时；2026-11-30 会话
+  ntsyws2suzsb8fbmv9w6 排了 185 秒，就是调高并发闸门的直接原因）；
 - **创建超时不是失败**：`spawnSubAgent` 等 90 秒，到点先按 `(parent_run_id, tool_call_id)` 回查，
   已建则正常返回；直接 reject 会出现「报超时、实际建好并跑完」（旧 30s 硬编码实测踩过）；
 - **父 run 终态后不再建子 agent、不再写其时间线**：异步拒绝回调可能在父 run 收尾后才到，

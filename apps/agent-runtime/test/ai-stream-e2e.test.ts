@@ -1169,7 +1169,7 @@ describe('流式链路端到端（mock 模型 + 真实 DB + 真实 Redis）', ()
     expect(askResults).toHaveLength(2)
   }, 40_000)
 
-  it('子 agent 并行：一步派 4 个，最多同时跑 3 个（第 4 个排队）', async () => {
+  it('子 agent 并行：一步派 4 个，全部同时跑（并发闸门 5）', async () => {
     const { status, text } = await postStream({
       message: `并行跑四路子助手 ${MOCK_DELEGATE_PARALLEL_MARKER}`,
     })
@@ -1191,7 +1191,7 @@ describe('流式链路端到端（mock 模型 + 真实 DB + 真实 Redis）', ()
     expect(children).toHaveLength(4)
     expect(children.every((row) => row.status === RunStatus.Succeeded)).toBe(true)
 
-    // 并发峰值 = 运行区间的最大重叠数：闸门是 3，第 4 个必须等前面有一个跑完
+    // 并发峰值 = 运行区间的最大重叠数：闸门是 5，4 个应当全部重叠
     const points = children
       .flatMap((row) => [
         { at: new Date(row.started_at).getTime(), delta: 1 },
@@ -1204,7 +1204,7 @@ describe('流式链路端到端（mock 模型 + 真实 DB + 真实 Redis）', ()
       active += point.delta
       peak = Math.max(peak, active)
     }
-    expect(peak).toBe(3)
+    expect(peak).toBe(4)
   }, 60_000)
 
   it('挂起中的一轮可以主动停止，释放会话', async () => {

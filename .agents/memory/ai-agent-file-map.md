@@ -15,7 +15,7 @@
 | 技能加载 | `tools/skills/skill.loader.ts`（扫 `tools/skills/catalog/`；当前有内置 `html-page`，另加载 `~/.agents/skills`） |
 | 技能交给 Mastra | `adapters/mastra/skill.adapter.ts`（`toMastraSkills`） |
 | 工具注册与网关 | `core/tools/tool.registry.ts`（只存编排工具）、`tool.gateway.ts`（远程分流 + tool-search 发现 + 三段生命周期分派）、`external.tool.ts`（目录能力）；插件在 `core/tools/plugins/`，契约 `ToolLifecyclePhase` = `before / denied / after`（2026-11-22 收敛，见设计 §5.4）；收尾链拿 `ToolPhaseContext`，`outcome` 只读、改内容只能用 `setOutcomeData`（网关运行期还会兜底拦截改写结论） |
-| 子 agent 并发闸门 | `runtime/agent/agent-runner.ts` + `foundation/constants.ts`（`SUB_AGENT_MAX_CONCURRENT = 3`） |
+| 子 agent 并发闸门 | `runtime/agent/agent-runner.ts` + `foundation/constants.ts`（`SUB_AGENT_MAX_CONCURRENT = 5`） |
 | 用量统计 | `runtime/run/usage.ts`，汇总在 `modules/ai-usage`（表 `ai_usage_daily`） |
 | agent 规格 / 提示词 / 工具选择器 / 技能类型 | **只在 runtime**：`domain/agents/*.agent.ts`、`foundation/prompts/**`、`tools/engine/tool-keys.ts`、`tools/skills/skills.types.ts` |
 | main 要 agent 清单 / 状态 / 静态指令 | 经 `@repo/internal-sdk` 的 `AgentRuntimeClient` 调 `/internal/agent/{status,list,instructions}`（`apps/main/src/agent/agent-catalog.service.ts`，缓存 30s） |

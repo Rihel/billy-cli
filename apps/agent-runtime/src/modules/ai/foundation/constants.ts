@@ -25,6 +25,9 @@ export const AGENT_TOOL_CONCURRENCY = { strategy: 'called' } as const
  * 单轮会话里**同时运行**的子 agent 上限（并发闸门按父 run 计）。
  *
  * 与总数配额（工具配置的 `maxPerRun`，默认 4）是两回事：超出并发的排队，
- * 超出总数的直接拒绝；第 4 个等前面任意一个跑完再开始。
+ * 超出总数的直接拒绝；第 6 个等前面任意一个跑完再开始。
+ *
+ * 2026-11-30 从 3 调到 5：一轮派 4 个子助手时，第 4 个要排队等前面跑完（实测 185 秒），
+ * 而创建等待只有 90 秒，工具报「创建超时」、模型据此误判失败（会话 ntsyws2suzsb8fbmv9w6）。
  */
-export const SUB_AGENT_MAX_CONCURRENT = 3
+export const SUB_AGENT_MAX_CONCURRENT = 5
