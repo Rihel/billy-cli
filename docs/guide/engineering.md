@@ -12,13 +12,13 @@
 | `pnpm lint:types` | 类型感知检查（悬空 Promise、await 非 Promise 等） | ~1.5s |
 | `pnpm fmt` | 全仓格式化 | ~40ms |
 | `pnpm fmt:check` | 只检查不写入 | ~40ms |
-| `pnpm verify` | 7 项：`lint` + `lint:types` + `fmt:check` + `check:inject` + `check:mastra` + `check:redis-raw` + `check:ui` | ~2s |
+| `pnpm verify` | 8 项检查 + 1 条交付提示：`lint` + `lint:types` + `fmt:check` + `check:inject` + `check:mastra` + `check:redis-raw` + `check:ui` + `check:sql`（`check:hints` 打印该对照哪些清单） | ~2.5s |
 | `pnpm typecheck` | 逐 workspace 跑 `tsc --noEmit`（turbo，带缓存） | 按包缓存，未逐包计时 |
 | `pnpm test` | 逐 workspace 跑 `vitest run`（turbo，带缓存） | 按包缓存，未逐包计时 |
 | `pnpm hooks:install` | 重新安装 Git 钩子（`pnpm install` 已自动装） | 毫秒级 |
 
 提交前最少跑一次 `pnpm verify`；改了跨包类型再跑 `pnpm typecheck`；`pnpm test` 独立跑
-（钩子不跑它，见 §5）。**verify 7 项 + typecheck + test = 9 道检查**。
+（钩子不跑它，见 §5）。**verify 8 项 + typecheck + test = 10 道检查**。
 
 ## 2. 工具链组成
 
@@ -111,14 +111,15 @@ set LEFTHOOK=0 && git commit ...
 
 ```
 oxlint（语法/语义） → oxfmt（排版） → tsc（类型）
-check:inject（DI）  check:mastra（边界）  check:redis-raw（Redis 入口）  check:ui（前端约定）
+check:inject（DI）  check:mastra（边界）  check:redis-raw（Redis 入口）  check:ui（前端约定）  check:sql（查询规则）
 ```
 
-`pnpm verify` = 7 项（`lint` / `lint:types` / `fmt:check` + **四道守卫** `check:inject` / `check:mastra` /
-`check:redis-raw` / `check:ui`）；加上 `typecheck` / `test` 共 **9 道**。
+`pnpm verify` = 8 项（`lint` / `lint:types` / `fmt:check` + **五道守卫** `check:inject` / `check:mastra` /
+`check:redis-raw` / `check:ui` / `check:sql`）；加上 `typecheck` / `test` 共 **10 道**。
+`check:hints` 跟着 verify 跑，按本次改动的文件打印该对照哪几份 skill 清单 —— 只提示、不拦截。
 提交钩子只跑 `verify` + `typecheck`，`test` 仍独立，避免把重活塞进 push。
 
-四道守卫各自守什么：
+五道守卫各自守什么：
 
 | 守卫 | 守什么 |
 | --- | --- |
@@ -126,6 +127,7 @@ check:inject（DI）  check:mastra（边界）  check:redis-raw（Redis 入口�
 | `check:mastra` | `@mastra/*` 只允许出现在 runtime 的 mastra 适配层（执行面边界） |
 | `check:redis-raw` | `apps/*` 禁止直接用 redis 客户端 `.raw`，统一走 `RedisStore` |
 | `check:ui` | 前端 5 条不变量（见 [frontend.md](./frontend.md) 的设计系统一节） |
+| `check:sql` | 一条语句连表 ≥3 张、`find` 的 `relations` 挂 ≥3 个、关系装饰器 `eager: true`、请求路径里的大块原生 SQL（定时任务白名单只减不增）；规则见 `database` 的 `references/query.md` §7 |
 
 ## 8. 调整规则的流程
 
@@ -195,13 +197,14 @@ check:inject（DI）  check:mastra（边界）  check:redis-raw（Redis 入口�
 
 `turbo.json` 的 tasks 是 `dev` / `build` / `build:docker` / `typecheck` / `test`；**根任务（`//#` 前缀）7 个**：
 `//#lint`、`//#lint:types`、`//#fmt:check`、`//#check:inject`、`//#check:mastra`、`//#check:ui`、`//#verify`。
-**没有 `//#check:redis-raw`** —— 它仍由 `//#verify` 里跑的 `pnpm verify` 覆盖，只是不能单独当作 turbo 任务命中缓存。
+**没有 `//#check:redis-raw` / `//#check:sql` / `//#check:hints`** —— 它们仍由 `//#verify` 里跑的
+`pnpm verify` 覆盖，只是不能单独当作 turbo 任务命中缓存。
 所以 `turbo run <task>` 也能触发全仓检查，并复用 turbo 缓存：
 
 | 命令 | 覆盖范围 |
 | --- | --- |
 | `pnpm turbo run lint` / `lint:types` / `fmt:check` | 单项根任务；命中缓存时 ~20ms |
-| `pnpm turbo run verify` | 等同 `pnpm verify`（7 项，带缓存） |
+| `pnpm turbo run verify` | 等同 `pnpm verify`（8 项，带缓存） |
 | `pnpm turbo run check:redis-raw` | **会报错**（`Could not find task`）：没有对应根任务，直接 `pnpm check:redis-raw` |
 | `pnpm turbo run verify typecheck test` | 全套：verify + 每包 typecheck + 每包 test（**37 个任务**：1 个根任务 + 17 个声明了 `typecheck` 的 workspace + 19 个声明了 `test` 的 workspace，可并行/缓存） |
 

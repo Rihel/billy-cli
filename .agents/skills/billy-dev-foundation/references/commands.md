@@ -9,7 +9,8 @@ pnpm lint:fix      # 自动修复安全项
 pnpm lint:types    # 类型感知检查（tsgolint：悬空 Promise / await 非 Promise 等 5 条）
 pnpm fmt           # oxfmt 全仓格式化（单引号 / 无分号 / 2 空格 / 100 列 / LF）
 pnpm fmt:check     # 只检查不写入（提交前与 pre-push 用）
-pnpm verify        # lint + lint:types + fmt:check + 四道 check 守卫（inject / mastra / redis-raw / ui）
+pnpm verify        # lint + lint:types + fmt:check + 五道 check 守卫（inject / mastra / redis-raw / ui / sql）+ check:hints
+pnpm check:hints   # 单独打印：本次改动该对照哪几份 skill 清单（跟 verify 跑，只提示不拦截）
 pnpm turbo run lint | lint:types | fmt:check | verify   # 同上的 turbo 根任务（带缓存）
 pnpm turbo run verify typecheck test                    # 全套检查（verify + 每包 typecheck/test）
 pnpm hooks:install # 手动重装 lefthook 钩子（pnpm install 已自动装）

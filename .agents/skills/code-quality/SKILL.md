@@ -16,7 +16,7 @@ description: Billy 工程的代码检查、格式化与提交钩子规范：oxli
 | `pnpm lint` / `pnpm lint:fix` | oxlint 全仓检查 / 自动修复；correctness 全部 error | ~200ms |
 | `pnpm lint:types` | 类型感知（tsgolint），只开 5 条高价值规则 | ~2s |
 | `pnpm fmt` / `pnpm fmt:check` | oxfmt 全仓格式化 / 只检查 | ~20ms |
-| `pnpm verify` | lint + lint:types + fmt:check + 三道 check 守卫 | ~2s |
+| `pnpm verify` | lint + lint:types + fmt:check + 五道 check 守卫（inject / mastra / redis-raw / ui / sql）+ check:hints | ~3s |
 | `pnpm hooks:install` | 手动重装 lefthook 钩子（`pnpm install` 已自动） | 毫秒级 |
 | `pnpm turbo run verify typecheck test` | 走 turbo 缓存的全套检查（root task `//#verify`） | 命中缓存 ~20ms |
 
@@ -50,7 +50,7 @@ description: Billy 工程的代码检查、格式化与提交钩子规范：oxli
 
 ## 完成检查清单
 
-- [ ] `pnpm verify` 通过（lint / lint:types / fmt:check / 三道守卫）
+- [ ] `pnpm verify` 通过（lint / lint:types / fmt:check / 五道守卫）；按 `check:hints` 指出的清单独自过了并贴出结果
 - [ ] 没有新增文件级 disable；单行豁免都带中文理由
 - [ ] 改动规则 / 格式化选项时，README、guide、设计稿已同步
 - [ ] 提交信息符合 `<类型>：<摘要>`（commit-msg 钩子会校验）

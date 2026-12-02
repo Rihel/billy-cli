@@ -17,7 +17,7 @@
 | **必读** | [`billy-dev-foundation`](./billy-dev-foundation/SKILL.md) | 开发基础规范与流程：分层架构、代码约定（含「不重复造轮子」实现查找顺序）、常用命令、标准流程；详情拆分在 `billy-dev-foundation/references/`（architecture / code-conventions / commands / workflow） |
 | 功能 | [`define-dict-enum`](./define-dict-enum/SKILL.md) | 定义字典、枚举（错误码 / 状态 / 类型 / 下拉选项） |
 | 功能 | [`define-data-structure`](./define-data-structure/SKILL.md) | 定义数据结构：数据库表（TypeORM 实体）、共享数据结构（Zod schema） |
-| 功能 | [`database`](./database/SKILL.md) | PostgreSQL / TypeORM 数据库开发（表建模、索引、查询、repository 层） |
+| 功能 | [`database`](./database/SKILL.md) | PostgreSQL / TypeORM 数据库开发（表建模、索引、查询与拆查询、汇总表、repository 层） |
 | 功能 | [`develop-business-module`](./develop-business-module/SKILL.md) | 开发完整业务模块（数据结构 → 数据 → 业务 → 接口 → SDK → 页面） |
 | 功能 | [`develop-backend-api`](./develop-backend-api/SKILL.md) | 后端接口开发的质量维度（幂等 / 鲁棒 / 安全 / 一致、同步异步选型、可观测、性能、接口变更、可测试性） |
 | 功能 | [`develop-ai-agent`](./develop-ai-agent/SKILL.md) | 开发 AI 能力（agent / 工具 / core bean / 技能 / 流式协议 / 子 agent / 恢复） |

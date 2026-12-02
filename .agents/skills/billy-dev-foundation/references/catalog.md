@@ -7,7 +7,7 @@
 | --- | --- | --- |
 | [`define-dict-enum`](../../define-dict-enum/SKILL.md) | 定义字典、枚举：错误码 / 状态 / 类型 / 下拉选项，接入实体、schema 与前端展示 | 新增或修改字典、枚举、错误码时 |
 | [`define-data-structure`](../../define-data-structure/SKILL.md) | 定义数据结构：数据库表（TypeORM 实体）+ 共享数据结构（Zod schema），双轨同步与迁移 | 建表、加字段、新增 / 修改 schema / DTO / 模型、跑迁移时 |
-| [`database`](../../database/SKILL.md) | PostgreSQL / TypeORM 数据库开发手册：表建模、索引设计、查询写法、数据访问层（repository / 事务 / 软删），含常用操作命令 | 建表设计、索引、写查询 / repository、数据库操作时 |
+| [`database`](../../database/SKILL.md) | PostgreSQL / TypeORM 数据库开发手册：表建模、索引设计、查询写法（含连表 ≥3 张拆查询、大表聚合走汇总表）、数据访问层（repository / 事务 / 软删），含常用操作命令 | 建表设计、索引、写查询 / repository、写报表 / 统计、数据库操作时 |
 | [`develop-business-module`](../../develop-business-module/SKILL.md) | 开发完整业务模块：数据结构 → 数据 → 业务 → 接口 → SDK → 页面全链路 | 新增模块、新功能、CRUD、业务接口、列表 / 表单页时 |
 | [`develop-backend-api`](../../develop-backend-api/SKILL.md) | 后端接口开发的质量维度：幂等 / 鲁棒 / 安全 / 一致 + 执行策略（同步 / 异步）、可观测性、性能与接口变更、可测试性 | 开发 / 修改后端接口、接口质量自查时 |
 | [`develop-ai-agent`](../../develop-ai-agent/SKILL.md) | 开发 AI 能力（`modules/ai`）：agent / 工具组（`@ToolGroup` + 方法级 `@ToolDecl`：规划、子 agent、取页）/ 技能 / eta 提示词 / 会话运行时间线落库 / SSE 流式协议 / 动态子 agent / 上下文压缩 / 崩溃恢复 | 改 AI 模块、加 agent / 工具 / 技能、动流式协议或落库时 |

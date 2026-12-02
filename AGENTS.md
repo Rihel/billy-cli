@@ -38,6 +38,22 @@
 
 整批完成的判据：用户列的每一项都有可验收结果，且全仓 typecheck / lint / 测试通过。
 
+## 交付前自查（改完代码之后）
+
+检查清单写在 skill 里，但「想起来去翻」靠不住。把检查做成两条命令 + 一张表：
+
+1. **跑 `pnpm verify`**：lint、类型感知、格式检查，加五道守卫（inject / mastra / redis-raw / ui / sql）。
+   `check:sql` 拦两件事：一条语句里连表 ≥3 张（queryBuilder 的 join、`find` 的 `relations`、
+   关系装饰器的 `eager` 都算）；请求路径里写大块原生 SQL（定时任务里不算）。
+2. **看 `check:hints` 的输出**：它按本次改动的文件列出该对照哪几份 skill 清单
+   （`.repository.ts` → `database` 的 query.md §7；service / controller → `develop-backend-api`；
+   页面 → `develop-frontend-page`；skill → `manage-skills` ……）。
+3. **交付答复里贴检查表**：每一项写「过 / 不适用 + 理由 / 没做 + 理由」。
+   写「已自查」三个字不算交差；跳过的项也要列出来。
+
+脚本判不出来的（比如这批聚合该不该建汇总表）同样要写，理由一两句就够 —— 目的是让跳过从隐形变可见。
+注意仓库没有 CI，`verify` 只在 pre-push 和手动执行时跑；**没提交也要自己跑一遍**。
+
 一切从「实事求是」出发：
 
 1. **实事求是** —— 一切从实际出发，设计建立在工程真实约束之上，不拍脑袋、不凭空想象。

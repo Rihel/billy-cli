@@ -1,6 +1,6 @@
 ---
 name: database
-description: 在 Billy 工程中使用 PostgreSQL / TypeORM 做数据库设计与开发：表建模（字段类型 / 约束 / 软删除 / 命名）、索引设计（何时建 / 组合与游标索引 / ILIKE 与索引失效 / EXPLAIN 验证）、查询写法（queryBuilder / 绑定参数 / 分页与游标 / 批量写入 / 防 N+1）、数据访问层（repository / 事务 / 软删行为 / 并发安全），含日常操作命令速查。触发词：数据库、建表、表设计、字段类型、索引、唯一约束、软删除、查询、repository、TypeORM、queryBuilder、分页、游标、批量、批量插入、批量更新、upsert、事务、迁移、psql、EXPLAIN、N+1、SQL、数据访问。
+description: 在 Billy 工程中使用 PostgreSQL / TypeORM 做数据库设计与开发：表建模（字段类型 / 约束 / 软删除 / 命名）、索引设计（何时建 / 组合与游标索引 / ILIKE 与索引失效 / EXPLAIN 验证）、查询写法（queryBuilder / 绑定参数 / 分页与游标 / 批量写入 / 防 N+1 / 连表 ≥3 张拆查询 / 大表聚合走汇总表）、数据访问层（repository / 事务 / 软删行为 / 并发安全），含日常操作命令速查。触发词：数据库、建表、表设计、字段类型、索引、唯一约束、软删除、查询、repository、TypeORM、queryBuilder、分页、游标、批量、批量插入、批量更新、upsert、事务、迁移、psql、EXPLAIN、N+1、SQL、数据访问、大 SQL、拆查询、聚合、汇总表、报表。
 ---
 
 # 数据库设计与开发（PostgreSQL / TypeORM）
@@ -53,7 +53,7 @@ description: 在 Billy 工程中使用 PostgreSQL / TypeORM 做数据库设计�
 | --- | --- | --- |
 | [references/model-design.md](./references/model-design.md) | 表怎么设计：字段类型 / 约束 / 软删 / 演进 | 建表、加字段前 |
 | [references/indexing.md](./references/indexing.md) | 索引怎么搞：何时建 / 组合与游标 / ILIKE 失效 / EXPLAIN | 加索引、验证查询时 |
-| [references/query.md](./references/query.md) | 查询怎么写：queryBuilder / 绑定参数 / 分页 / 防 N+1 | 写查询时 |
+| [references/query.md](./references/query.md) | 查询怎么写：queryBuilder / 绑定参数 / 分页 / 防 N+1 / 拆查询与汇总表 | 写查询、写报表时 |
 | [references/data-access.md](./references/data-access.md) | repository 层：写操作模式 / 事务 / 软删行为 / 并发 | 写数据访问层时 |
 
 ## 完成检查清单（数据库相关交付前）
@@ -61,4 +61,5 @@ description: 在 Billy 工程中使用 PostgreSQL / TypeORM 做数据库设计�
 - [ ] 实体已继承 `BaseEntity`，未重复声明 id / 时间戳；表名复数、列名 snake_case、可空列有初始值
 - [ ] 唯一业务键建 `uk_*`（软删表把 `deletedAt` 纳入唯一键）；查询路径有对应索引（游标配 `(updatedAt, id)`），显式命名 `idx_*`
 - [ ] 查询参数化（绑定参数）、排序列走 DTO 白名单；无循环内查库（防 N+1）
+- [ ] 请求路径上没有连表 ≥3 张的查询（queryBuilder 的 join 与 `find` 的 `relations` / `eager` 都算）；大表聚合读汇总表（定时重算），定时任务里的完整聚合 SQL 没有搬进接口
 - [ ] 写操作在 service 层 `@Transactional()`；迁移 SQL 已人工检查后执行
