@@ -23,6 +23,9 @@
   **2026-11-22 补**：会话绑了容器工作区时，模型面文件工具读写的真身是容器 `/workspace`（走 workspace-service），
   宿主那份只剩「入站附件物化 / 自托管本地后端」；引擎侧往工作区写文件也必须走执行面（见
   `ai-subagent-result-and-wake` 第 5 条），不能直接用宿主本地 `FileService`。
+- **读文件按 48KB 分片，不受单条 exec 64KB 输出上限约束**：容器后端 `read` / `read-bytes` 先 `stat`，
+  再逐片 `dd | base64 -w0` 读回拼完整 Buffer；2026-12-02 前直接 `base64 -w0`，base64 膨胀 4/3 后
+  >49152 字节的文件会被静默截断（`file-submit` / 预览 / 下载都只拿到 48KB）。
 - HTTP：`POST /agent/file/workspace`、`POST /agent/file/preview`（source ai/workspace）、
   `GET /agent/file/workspace-content`（cookie + Range + inline/attachment）。
 - **工作区文件错误语义（2026-11-23）**：`WORKSPACE_FS_PORT` 统一由

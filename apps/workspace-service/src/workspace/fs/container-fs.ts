@@ -34,6 +34,45 @@ const failureOf = (out: CommandOutcome): WorkspaceFsResult => ({
   message: out.stderr || `退出码 ${out.code}`,
 })
 
+/**
+ * 单次 exec 的 stdout 上限是 64KB（`MAX_EXEC_OUTPUT`），base64 还有 4/3 膨胀：
+ * 大文件一次 `base64 -w0` 最多只能拿到 49152 字节。按 48000 字节分片读，
+ * 每片 base64 64000 字符，稳定落在上限内（2026-12-02 修「文件超过 48KB 被静默截断」）。
+ */
+const READ_CHUNK_BYTES = 48_000
+
+type ReadAllResult = { ok: true; body: Buffer } | { ok: false; failure: WorkspaceFsResult }
+
+/** 分片读回完整字节：stat 拿大小 → 逐片 `dd | base64 -w0` → 解码拼接 */
+const readAllBytes = async (
+  exec: ContainerFsExec,
+  target: string,
+  quote: (value: string) => string,
+): Promise<ReadAllResult> => {
+  const sizeOut = await exec(`stat -c '%F|%s' ${quote(target)}`)
+  if (sizeOut.code !== 0) return { ok: false, failure: failureOf(sizeOut) }
+  const [kind, sizeText] = sizeOut.stdout.trim().split('|')
+  // 目录 / 设备等不是普通文件：与 host 侧 readFile 的 EISDIR 对齐，不能返回空内容当成功
+  if (kind !== 'regular file') {
+    return { ok: false, failure: { ok: false, reason: 'exec-failed', message: '不是普通文件' } }
+  }
+  const size = Number(sizeText)
+  if (!Number.isFinite(size) || size < 0) {
+    return { ok: false, failure: { ok: false, reason: 'exec-failed', message: '无法读取文件大小' } }
+  }
+  const chunks: Buffer[] = []
+  for (let offset = 0, index = 0; offset < size; offset += READ_CHUNK_BYTES, index += 1) {
+    const out = await exec(
+      `dd if=${quote(target)} bs=${READ_CHUNK_BYTES} skip=${index} count=1 2>/dev/null | base64 -w0`,
+    )
+    if (out.code !== 0) return { ok: false, failure: failureOf(out) }
+    const chunk = Buffer.from(out.stdout.trim(), 'base64')
+    if (chunk.length === 0) break
+    chunks.push(chunk)
+  }
+  return { ok: true, body: Buffer.concat(chunks) }
+}
+
 export const containerFs: ContainerFs = async (exec, request) => {
   const target = resolve(CONTAINER_WORKDIR, request.path)
   if (!target.startsWith(CONTAINER_WORKDIR)) {
@@ -70,18 +109,21 @@ export const containerFs: ContainerFs = async (exec, request) => {
         return { ok: true, data: { entries: parseFindTree(out.stdout) } }
       }
       case 'read': {
-        const out = await exec(`cat ${quote(target)}`)
-        // 文件不存在时 `cat` 非 0：不能把空输出当成"读到了空清单"（会把拒绝永久化）
-        if (out.code !== 0) return { ok: false, reason: 'exec-failed', message: out.stderr }
+        const read = await readAllBytes(exec, target, quote)
+        if (!read.ok) return read.failure
+        const content = read.body.toString('utf8')
         return {
           ok: true,
-          data: { path: request.path, content: out.stdout, bytes: Buffer.byteLength(out.stdout) },
+          data: { path: request.path, content, bytes: read.body.length },
         }
       }
       case 'read-bytes': {
-        const out = await exec(`base64 -w0 ${quote(target)}`)
-        if (out.code !== 0) return failureOf(out)
-        return { ok: true, data: { base64: out.stdout.trim() } }
+        const read = await readAllBytes(exec, target, quote)
+        if (!read.ok) return read.failure
+        return {
+          ok: true,
+          data: { base64: read.body.toString('base64'), bytes: read.body.length },
+        }
       }
       case 'write-bytes': {
         const tmp = `${target}${tmpSuffix()}`

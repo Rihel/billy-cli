@@ -293,6 +293,10 @@ interface WorkspaceEnvironment {
 | Q4 | 「环境信息进提示词」怎么取到声明 | **已定**：runtime 直连 workspace-service（`WORKSPACE_SERVICE_URL` + `WORKSPACE_INTERNAL_TOKEN`），首轮查一次；查不到就整段省略（记 warn，不阻断问答） |
 | Q3 | 并发与超时是否也要放开（用户说「host 不限制资源」） | 资源（内存 / CPU / 进程数 / 磁盘）不做；**并发仍保持 1 条、单命令 300 秒、输出 64KB**——这三项是行为上限，不是资源限制，放开会出乱序与打爆内存 |
 
+> **文件读取不受 64KB 输出上限约束**（2026-12-02）：`fs` 的 `read` / `read-bytes` 在容器后端按 48KB 分片
+> `dd | base64` 读回完整内容（每片 base64 ≤ 64KB），64KB 只约束**命令输出**。此前直接 `base64 -w0`
+> 会因 4/3 膨胀在 49152 字节处静默截断（`file-submit` / 预览 / 下载都中招）。
+
 ## 9.3 文件组织（workspace-service）
 
 按「单一职责」拆开后的目录（2026-11-22）：

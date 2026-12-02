@@ -25,15 +25,24 @@ const CONTAINER_ROOT = '/workspace'
 /** 容器内路径 → 临时目录里的真实路径 */
 const toReal = (root: string, path: string): string => resolve(root, relative(CONTAINER_ROOT, path))
 
-const ok = (stdout = '') => ({
-  code: 0,
-  stdout,
-  stderr: '',
-  durationMs: 0,
-  timedOut: false,
-  stdoutTruncated: false,
-  stderrTruncated: false,
-})
+/**
+ * 假执行器**模拟驱动的 stdout 上限**（64KB）：不模拟的话，`read-bytes` 的 48KB 截断
+ * 在测试里永远不会发生（假执行器会老实返回完整 base64）。
+ */
+const MAX_STDOUT_BYTES = 64 * 1024
+const ok = (stdout = '') => {
+  const raw = Buffer.from(stdout)
+  const truncated = raw.length > MAX_STDOUT_BYTES
+  return {
+    code: 0,
+    stdout: truncated ? raw.subarray(0, MAX_STDOUT_BYTES).toString() : stdout,
+    stderr: '',
+    durationMs: 0,
+    timedOut: false,
+    stdoutTruncated: truncated,
+    stderrTruncated: false,
+  }
+}
 const fail = (stderr = 'boom') => ({
   code: 1,
   stdout: '',
@@ -64,6 +73,20 @@ const fakeExec =
     if (m) {
       const body = await readFile(toReal(root, unquote(m[1]!))).catch(() => null)
       return body === null ? fail('no such file') : ok(body.toString('base64'))
+    }
+    m = /^stat -c '%F\|%s' '([^']+)'$/.exec(command)
+    if (m) {
+      const info = await stat(toReal(root, unquote(m[1]!))).catch(() => null)
+      if (!info) return fail('stat: no such file')
+      return ok(`${info.isDirectory() ? 'directory' : 'regular file'}|${info.size}`)
+    }
+    m = /^dd if='([^']+)' bs=(\d+) skip=(\d+) count=1 2>\/dev\/null \| base64 -w0$/.exec(command)
+    if (m) {
+      const body = await readFile(toReal(root, unquote(m[1]!))).catch(() => null)
+      if (body === null) return fail('no such file')
+      const block = Number(m[2])
+      const index = Number(m[3])
+      return ok(body.subarray(index * block, (index + 1) * block).toString('base64'))
     }
     m = /^stat -c '%F\|%s\|%Y' '([^']+)'$/.exec(command)
     if (m) {
@@ -198,6 +221,10 @@ describe('fs 一致性：同一组用例跑两种实现', () => {
 
       const missing = await item.impl({ workspaceId: 'ws', op: 'read', path: 'a/none.txt' })
       expect(missing.ok).toBe(false)
+
+      // 目录不是普通文件：两侧都必须失败，不能返回空内容当"读到了"
+      const dirRead = await item.impl({ workspaceId: 'ws', op: 'read', path: 'a' })
+      expect(dirRead.ok).toBe(false)
     }
   })
 
@@ -288,6 +315,37 @@ describe('fs 一致性：同一组用例跑两种实现', () => {
       expect(Buffer.from((read.data as { base64: string }).base64, 'base64').equals(body)).toBe(
         true,
       )
+    }
+  })
+
+  it('read-bytes 超过 48KB 不截断（容器分片，模拟 64KB stdout 上限）', async () => {
+    const impls = await makeImpls()
+    const body = Buffer.alloc(200 * 1024)
+    for (let index = 0; index < body.length; index += 1) body[index] = index % 251
+    for (const item of impls) {
+      await item.impl({
+        workspaceId: 'ws',
+        op: 'write-bytes',
+        path: 'bin/big.bin',
+        base64: body.toString('base64'),
+      })
+      const read = await item.impl({ workspaceId: 'ws', op: 'read-bytes', path: 'bin/big.bin' })
+      expect(read.ok).toBe(true)
+      const got = Buffer.from((read.data as { base64: string }).base64, 'base64')
+      expect(got.length).toBe(body.length)
+      expect(got.equals(body)).toBe(true)
+    }
+  })
+
+  it('read 超过 64KB 不截断（容器分片，中文按字节切后一次解码）', async () => {
+    const impls = await makeImpls()
+    const content = '长文测试'.repeat(20_000) // 约 240KB（UTF-8）
+    for (const item of impls) {
+      await item.impl({ workspaceId: 'ws', op: 'write', path: 'd/long.txt', content })
+      const read = await item.impl({ workspaceId: 'ws', op: 'read', path: 'd/long.txt' })
+      expect(read.ok).toBe(true)
+      expect((read.data as { content: string }).content).toBe(content)
+      expect((read.data as { bytes: number }).bytes).toBe(Buffer.byteLength(content))
     }
   })
 

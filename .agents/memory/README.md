@@ -59,7 +59,7 @@
 | [agui-protocol](agui-protocol.md) | 输出走 AG-UI 1.0：帧 v2 event、rev 水位、快照+sinceRev、RUN_FINISHED 收尾不发 [DONE] | 必核 | 2026-11-17 |
 | [ai-context-compression](ai-context-compression.md) | 摘要压缩只在轮前；轮内另有工具结果预算（prepareStep + turn-budget），落库出参不动 | 必核 | 2026-10-29 |
 | [ai-agent-file-map](ai-agent-file-map.md) | AI 运行期关键链路的位置速查（上下文、时间线、记忆、技能、子 agent） | 抽核 | 2026-10-25 |
-| [ai-file-management](ai-file-management.md) | `ai_files` + 9 个文件工具 + 每会话 workspace；入站引用、`uploads/`/`files/` 约定、删会话清理；HTML 预览的 CDN 白名单与「必须用 Tailwind、`<style>` 补位」口径；文件错误码 3424–3428 与 remote 显式声明 | 必核 | 2026-11-23 |
+| [ai-file-management](ai-file-management.md) | `ai_files` + 9 个文件工具 + 每会话 workspace；入站引用、`uploads/`/`files/` 约定、删会话清理；HTML 预览的 CDN 白名单与「必须用 Tailwind、`<style>` 补位」口径；文件错误码 3424–3428 与 remote 显式声明；容器读文件按 48KB 分片 | 必核 | 2026-12-02 |
 | [ai-command-limits](ai-command-limits.md) | bash 时长 5 分钟、模型无 timeout 入参；远端链 4 个 deadline 必须一起抬；写文件 10MB 要同时改 maxWriteBytes/maxBytes 与已入库配置 | 必核 | 2026-11-15 |
 | [dev-session-log](dev-session-log.md) | 开发会话记录在 `~/.dsh/sessions/`，zstd + JSONL，可直接统计调用与用量 | 抽核 | 2026-10-25 |
 | [token-cost-model](token-cost-model.md) | skill 只占工具输出 1%–3%，成本主项是「调用次数 × 累积上下文」 | 免核 | 2026-10-25 |
