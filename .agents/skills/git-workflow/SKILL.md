@@ -9,7 +9,7 @@ description: Billy 工程的 Git 提交与工作流规范：中文 commit messag
 
 ## 1. commit message 规范（中文）
 
-格式：**`<类型>：<一句话摘要>`**（类型后中文冒号，摘要概括改动意图，≤50 字）。
+格式：**`<类型>：<一句话摘要>`**（类型后冒号，**中英文冒号均可、冒号后空格可有可无**；摘要概括改动意图，≤50 字）。
 同一提交多要点时，可在摘要后空行加分点（`- ` 列表）。
 
 | 类型 | 场景 | 示例 |
@@ -52,7 +52,7 @@ description: Billy 工程的 Git 提交与工作流规范：中文 commit messag
 本仓 `pnpm install` 会自动安装钩子（规则见 `.oxlintrc.jsonc` / `lefthook.yml`，用法见 skill `code-quality`）：
 
 - **pre-commit**：对 staged 文件跑 `oxfmt` + `oxlint --fix`，改完自动重新 `git add`；不要手工再格式化。
-- **commit-msg**：校验 `<类型>：<摘要>`，类型不在词表或摘要超过 50 字会被拒。
+- **commit-msg**：校验 `<类型>：<摘要>`（中英文冒号均可，冒号后空格可有可无），类型不在词表、漏冒号、摘要为空或超过 50 字会被拒。
 - **pre-push**：跑 `pnpm verify` + `pnpm typecheck`（本仓没有 CI，这是最后一道）。
 - **跳过**（自担风险）：`LEFTHOOK=0 git commit` / `git commit -n` / `git push --no-verify`。
 - **部分暂存**：`git add -p` 时钩子格式化的是磁盘整文件，`stage_fixed` 会把未暂存部分一起 stage；

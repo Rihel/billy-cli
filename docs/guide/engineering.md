@@ -76,7 +76,7 @@ useEffect(() => { ... }, [focus?.nonce])
 | 钩子 | 行为 |
 | --- | --- |
 | `pre-commit` | **两个 job 并行**：`oxfmt`（format，`stage_fixed`）与 `oxlint --fix`（lint，`stage_fixed`），各自按 glob 只处理暂存文件，改完自动重新 `git add` |
-| `commit-msg` | `node scripts/check-commit-msg.ts {1}` 校验 `<类型>：<摘要>`；类型限 **9 种**：新增 / 重构 / 修复 / 变更 / 文档 / 测试 / 配置 / 样式 / 杂项；摘要 ≤50 字；Merge / Revert / fixup / squash 放行 |
+| `commit-msg` | `node scripts/check-commit-msg.ts {1}` 校验 `<类型>：<摘要>`（中英文冒号均可）；类型限 **9 种**：新增 / 重构 / 修复 / 变更 / 文档 / 测试 / 配置 / 样式 / 杂项；摘要 ≤50 字；Merge / Revert / fixup / squash 放行 |
 | `pre-push` | 跑 `pnpm verify` + `pnpm typecheck`（**不跑 `pnpm test`**，避免把重活塞进 push） |
 
 **跳过钩子**（自担风险，没有 CI 兜底）：

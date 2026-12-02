@@ -180,7 +180,7 @@ pre-push:
 ```
 
 - `stage_fixed: true`：格式化/修复后重新 `git add`，否则提交进去的仍是旧内容。
-- commit-msg 校验 `<类型>：<摘要>`（新增/重构/修复/变更/文档/测试/配置/样式/杂项），Merge / Revert / fixup / squash 放行。
+- commit-msg 校验 `<类型>：<摘要>`（新增/重构/修复/变更/文档/测试/配置/样式/杂项；冒号中英文均可，冒号后空格可有可无），Merge / Revert / fixup / squash 放行。
 - **没有 CI，pre-push 是最后一道闸门**：`verify`（lint + 类型感知 + fmt:check + 三道守卫）约 2s，`typecheck` 走 turbo 缓存。
 - 逃生口（按 shell 选择写法）：Git Bash `LEFTHOOK=0 git commit`、PowerShell `$env:LEFTHOOK=0; git commit`、cmd `set LEFTHOOK=0 && git commit`；或直接 `git commit -n` / `git push --no-verify`。绕过即自担风险，写进文档。
 - 已知通病：`git add -p` 部分暂存时，钩子格式化的是磁盘整文件，`stage_fixed` 会把未暂存部分一起 stage。大改动建议 `-n` 分步提交。

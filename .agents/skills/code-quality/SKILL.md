@@ -28,7 +28,7 @@ description: Billy 工程的代码检查、格式化与提交钩子规范：oxli
 4. **规则开关**：改 `.oxlintrc.jsonc` 必须写明理由；关闭项进技术债台账；类型感知只放高价值规则。
 5. **格式化范围**：ts / tsx / js / mjs / json / jsonc / yaml / css；**md 不格式化**；单引号 / 无分号 / 2 空格 / 100 列 / LF。
 6. **钩子**：pre-commit 对 staged 文件自动 fmt + lint fix 并重新 stage；commit-msg 校验
-   `<类型>：<摘要>`；pre-push 跑 `verify` + `typecheck`（本仓没有 CI，pre-push 是最后一道）。
+   `<类型>：<摘要>`（中英文冒号均可）；pre-push 跑 `verify` + `typecheck`（本仓没有 CI，pre-push 是最后一道）。
 7. **部分暂存**：`git add -p` 时钩子格式化的是磁盘整文件，`stage_fixed` 会把未暂存部分一起 stage；
    大改动用 `git commit -n` 分步提交。
 8. **Windows**：钩子依赖 Git for Windows 自带的 `sh`；`lefthook.yml` 的 `run:` 必须单行、无引号
