@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import type {
   AiToolModel,
@@ -28,12 +29,12 @@ import {
   SegmentedControl,
   Switch,
   Tag,
-  Textarea,
   toastError,
   toastSuccess,
 } from '@repo/ui'
-import { PlusIcon, RotateCwIcon, ShieldCheckIcon, WrenchIcon } from 'lucide-react'
+import { CheckIcon, PlusIcon, RotateCwIcon, ShieldCheckIcon, WrenchIcon } from 'lucide-react'
 import { useServerClient } from '@/lib/server-client'
+import { JsonEditor } from '@/components/json-editor'
 import { BatchGrantDialog } from '@/components/batch-grant-dialog'
 import type { BatchGrantApplyInput, GrantCandidate } from '@/components/batch-grant-dialog'
 import { ToolFormModal } from '../tools/tool-form'
@@ -186,6 +187,51 @@ const normalizeCapability = (raw: unknown): CapabilityServiceCapabilityDto => {
         : { type: 'object' },
     risk: record.risk === 'write' ? 'write' : 'read',
   }
+}
+
+/**
+ * 服务卡片外壳：**选中不用 Checkbox**，而是"整卡可点 + 高亮边框 + 右上角对勾"。
+ *
+ * 为什么抽成组件：可选中 / 不可选中两种卡片的结构一样、交互不一样。
+ * 分成两个分支就只为让"有交互的那个"拿到真正的 `role="checkbox"` —— 静态元素上挂
+ * click/keydown 会被 a11y 规则拦下，而给整块 `<article>` 无条件挂 role 又会让内部服务的卡
+ * 被读屏当成复选框。卡内的按钮 / 开关各自 `stopPropagation`，点它们不会误触选中。
+ */
+function ServiceCardShell({
+  selectable,
+  selected,
+  onToggle,
+  children,
+}: {
+  selectable: boolean
+  selected: boolean
+  onToggle: () => void
+  children: ReactNode
+}) {
+  if (!selectable) {
+    return <div className="rounded-xl bg-card p-4 ring-1 ring-transparent">{children}</div>
+  }
+  return (
+    <div
+      role="checkbox"
+      aria-checked={selected}
+      tabIndex={0}
+      onClick={onToggle}
+      onKeyDown={(event) => {
+        if (event.key !== ' ' && event.key !== 'Enter') return
+        event.preventDefault()
+        onToggle()
+      }}
+      className={cn(
+        'group/card relative cursor-pointer rounded-xl p-4 ring-1 transition-colors',
+        selected
+          ? 'bg-brand/[0.05] ring-brand/60'
+          : 'bg-card ring-transparent hover:bg-surface-2/60',
+      )}
+    >
+      {children}
+    </div>
+  )
 }
 
 /** 兼容 `{capabilities: [...]}` 与裸数组两种清单形状 */
@@ -736,18 +782,33 @@ export default function CapabilitiesPage() {
             <div className="flex flex-col gap-3">
               {visibleServices.map((service) => {
                 const isInternal = service.source === 'code'
+                /** 只有外部服务参与批量授权，内部服务不可选 */
+                const selectable = service.source === 'manual'
+                const selected = selectable && selectedServiceNames.has(service.service)
+                const toggle = () => toggleService(service, !selected)
                 return (
-                  <article key={service.service} className="rounded-xl bg-card p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
+                  <ServiceCardShell
+                    key={service.service}
+                    selectable={selectable}
+                    selected={selected}
+                    onToggle={toggle}
+                  >
+                    {selectable ? (
+                      <span
+                        aria-hidden
+                        className={cn(
+                          'absolute top-3 right-3 grid size-5 place-items-center rounded-full transition-colors',
+                          selected
+                            ? 'bg-brand text-brand-foreground'
+                            : 'text-transparent ring-1 ring-border group-hover/card:ring-brand/50',
+                        )}
+                      >
+                        <CheckIcon className="size-3" strokeWidth={3} />
+                      </span>
+                    ) : null}
+                    <div className="flex flex-wrap items-start justify-between gap-3 pr-7">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          {service.source === 'manual' ? (
-                            <Checkbox
-                              aria-label={`选择外部服务 ${service.service}`}
-                              checked={selectedServiceNames.has(service.service)}
-                              onCheckedChange={(checked) => toggleService(service, checked)}
-                            />
-                          ) : null}
                           <span className="text-sm font-medium">{service.title}</span>
                           <code className="font-mono text-[11px] text-muted-foreground">
                             {service.service}
@@ -771,6 +832,7 @@ export default function CapabilitiesPage() {
                           <Switch
                             checked={service.status === 'active'}
                             disabled={statusMutation.isPending}
+                            onClick={(event) => event.stopPropagation()}
                             onCheckedChange={(enabled) => void toggleStatus(service, enabled)}
                           />
                         </div>
@@ -778,18 +840,35 @@ export default function CapabilitiesPage() {
                     </div>
 
                     <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <Button size="sm" variant="outline" onClick={() => openInspect(service)}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          openInspect(service)
+                        }}
+                      >
                         能力清单（{service.capabilities.length}）
                       </Button>
                       {isInternal ? null : (
                         <>
-                          <Button size="sm" variant="outline" onClick={() => openEdit(service)}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              openEdit(service)
+                            }}
+                          >
                             编辑
                           </Button>
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => void testService(service)}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              void testService(service)
+                            }}
                           >
                             测试连通
                           </Button>
@@ -798,13 +877,22 @@ export default function CapabilitiesPage() {
                             title={`删除服务 ${service.service}？`}
                             description="删除后能力从目录消失，已引用这些能力的会话将无法再调用。"
                             onConfirm={() => removeService(service.service)}
+                            trigger={
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={(event) => event.stopPropagation()}
+                              >
+                                删除
+                              </Button>
+                            }
                           >
                             删除
                           </ConfirmAction>
                         </>
                       )}
                     </div>
-                  </article>
+                  </ServiceCardShell>
                 )
               })}
             </div>
@@ -1096,10 +1184,12 @@ export default function CapabilitiesPage() {
             ) : (
               <div className="grid gap-1.5">
                 <Label>MCP 配置（JSON）</Label>
-                <Textarea
-                  className="min-h-40 font-mono text-xs"
+                {/* 统一走 Monaco（2026-12-03）：JSON 靠眼睛数括号改不动，高亮 + 括号配对才看得清 */}
+                <JsonEditor
+                  height={200}
                   value={form.mcpConfig}
-                  onChange={(event) => setForm({ ...form, mcpConfig: event.target.value })}
+                  onChange={(next) => setForm({ ...form, mcpConfig: next })}
+                  extraHint="JSON 合法 · 保存时会从配置派生 baseUrl / header / 凭据"
                 />
                 <p className="text-xs text-muted-foreground">
                   填 <code className="font-mono">{'{ "url": "…", "headers": { … } }'}</code>

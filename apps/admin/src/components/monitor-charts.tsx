@@ -45,7 +45,14 @@ export function TrendAreaChart({
     <ResponsiveContainer width="100%" height="100%">
       <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
         <XAxis dataKey="label" tick={axisStyle} tickLine={false} axisLine={false} minTickGap={24} />
-        <YAxis tick={axisStyle} tickLine={false} axisLine={false} width={40} />
+        {/* Y 轴必须走 compact()：原始数字（1,000 万级）在 40px 里会被裁成 "00000"（2026-12-03 实测） */}
+        <YAxis
+          tick={axisStyle}
+          tickLine={false}
+          axisLine={false}
+          width={48}
+          tickFormatter={(value) => compact(Number(value))}
+        />
         {threshold !== undefined ? (
           <ReferenceLine
             y={threshold}

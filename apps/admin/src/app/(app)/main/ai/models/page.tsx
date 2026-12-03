@@ -1,36 +1,44 @@
 'use client'
 
-import { AI_MODALITIES, AiModality, AiModelMode } from '@repo/shared'
+import { AI_MODALITIES, AiModality, AiModelMode, compactCount } from '@repo/shared'
 import { useServerClient } from '@/lib/server-client'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
   Alert,
   AlertDescription,
   AlertTitle,
   Button,
   Checkbox,
+  cn,
   ConfirmAction,
-  DataTable,
   DictSelect,
   DictTag,
   DisplayValue,
   EllipsisText,
-  EmptyValue,
   IconText,
   Input,
   ModalForm,
+  PageToolbar,
   RefreshButton,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Switch,
-  TableActions,
   Tag,
   toastError,
   toastSuccess,
   useDisclosure,
   Label,
 } from '@repo/ui'
-import type { DataTableColumnDef, FormFieldContext, FormItem } from '@repo/ui'
+import type { FormFieldContext, FormItem } from '@repo/ui'
 import { AiModelSource, AiProviderKind } from '@repo/shared'
 import type {
   AiModelCreateDto,
@@ -45,12 +53,17 @@ import type {
 } from '@repo/shared'
 import {
   BoxesIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   CloudDownloadIcon,
   PencilIcon,
   PlugZapIcon,
   PlusIcon,
   SearchIcon,
 } from 'lucide-react'
+
+/** 供应商列表每页条数（供应商很少，固定 10 条；模型区另有自己的每页选择） */
+const PROVIDER_PAGE_SIZE = 10
 
 /**
  * 模型管理（`/main/ai/models`）—— AI 能力的入口：**agent 运行时只能使用这里启用过的模型**（设计 §4.9）。
@@ -253,7 +266,8 @@ export default function AiModelsPage() {
 
   // 供应商列表分页
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  /** 供应商每页固定 10 条（本来就很少）；模型区有自己的每页选择 */
+  const pageSize = PROVIDER_PAGE_SIZE
   // 当前选中的供应商：下半页（模型明细）的作用域
   const [selectedProvider, setSelectedProvider] = useState<AiProviderModel>()
   // 模型列表分页 + 关键词
@@ -861,378 +875,33 @@ export default function AiModelsPage() {
     return seenAt < selectedSyncedAt
   }
 
-  const providerColumns: DataTableColumnDef<AiProviderModel>[] = [
-    {
-      header: '展示名',
-      accessorKey: 'name',
-      cell: ({ row }) => (
-        <div className="flex flex-col gap-0.5">
-          <span className="font-medium">{row.original.name}</span>
-          <span className="font-mono text-xs text-muted-foreground">{row.original.id}</span>
-        </div>
-      ),
-    },
-    {
-      header: 'slug',
-      accessorKey: 'slug',
-      meta: { width: 140 },
-      cell: ({ row }) => <span className="font-mono text-xs">{row.original.slug}</span>,
-    },
-    {
-      header: '类型',
-      accessorKey: 'kind',
-      meta: { width: 130 },
-      cell: ({ row }) => <DictTag dict={AiProviderKind} value={row.original.kind} />,
-    },
-    {
-      header: '接口地址',
-      accessorKey: 'baseUrl',
-      meta: { width: 230 },
-      cell: ({ row }) => (
-        <EmptyValue
-          value={row.original.baseUrl}
-          emptyText={<span className="text-muted-foreground">官方默认地址</span>}
-        >
-          <EllipsisText className="max-w-[210px] font-mono text-xs">
-            {row.original.baseUrl}
-          </EllipsisText>
-        </EmptyValue>
-      ),
-    },
-    {
-      header: '密钥',
-      accessorKey: 'hasApiKey',
-      meta: { width: 130 },
-      cell: ({ row }) =>
-        row.original.hasApiKey ? (
-          <span className="font-mono text-xs">{row.original.apiKeyHint ?? '已配置'}</span>
-        ) : (
-          <Tag color="warning">未配置</Tag>
-        ),
-    },
-    {
-      header: '启用',
-      accessorKey: 'enabled',
-      meta: { width: 80 },
-      cell: ({ row }) => (
-        <Switch
-          checked={row.original.enabled}
-          disabled={updateProviderMutation.isPending}
-          aria-label="供应商启用状态"
-          onCheckedChange={(checked) => {
-            updateProviderMutation.mutate(
-              { providerId: row.original.id, enabled: checked },
-              {
-                onSuccess: () => {
-                  toastSuccess(checked ? '供应商已启用' : '供应商已停用')
-                  void refetchProviders()
-                },
-              },
-            )
-          }}
-        />
-      ),
-    },
-    {
-      header: '最后同步',
-      accessorKey: 'lastSyncedAt',
-      meta: { width: 190 },
-      cell: ({ getValue, row }) => (
-        <div className="flex flex-col gap-0.5">
-          <DisplayValue
-            type="date"
-            value={getValue()}
-            className="text-xs text-muted-foreground"
-            emptyText={<span className="text-muted-foreground">从未同步</span>}
-          />
-          {row.original.lastSyncError ? (
-            <EllipsisText className="max-w-[170px] text-[11px] text-destructive" tooltip>
-              {row.original.lastSyncError}
-            </EllipsisText>
-          ) : null}
-        </div>
-      ),
-    },
-    {
-      header: '操作',
-      id: 'actions',
-      meta: { width: 300 },
-      cell: ({ row }) => (
-        <TableActions>
-          <IconText
-            icon={<BoxesIcon />}
-            size="small"
-            type={selectedProvider?.id === row.original.id ? 'primary' : 'default'}
-            onClick={() => handleSelectProvider(row.original)}
-          >
-            模型
-          </IconText>
-          <IconText
-            icon={<PencilIcon />}
-            size="small"
-            type="primary"
-            onClick={() => openEditProvider(row.original)}
-          >
-            编辑
-          </IconText>
-          <IconText
-            icon={<CloudDownloadIcon />}
-            size="small"
-            type="primary"
-            loading={syncMutation.isPending}
-            disabled={syncMutation.isPending}
-            onClick={() =>
-              syncMutation.mutate(
-                { providerId: row.original.id },
-                {
-                  onSuccess: (result) => {
-                    // 同步结果只在与选中供应商匹配时展示，避免张冠李戴
-                    if (selectedProvider?.id === result.providerId) {
-                      setSyncResult(result)
-                    }
-                    toastSuccess(
-                      `「${row.original.name}」模型同步完成`,
-                      `新增 ${result.created} / 更新 ${result.updated} / 未变 ${result.unchanged} / 本次未返回 ${result.missing}`,
-                    )
-                    void refetchProviders()
-                    if (selectedProvider) void refetchModels()
-                  },
-                },
-              )
-            }
-          >
-            同步
-          </IconText>
-          <ConfirmAction
-            title={`确认删除供应商「${row.original.name}」？`}
-            description="它下面的模型会一并软删；配置类数据保留历史，便于排查当时用的是哪个模型。"
-            danger
-            onConfirm={() =>
-              removeProviderMutation.mutate(
-                { providerId: row.original.id },
-                {
-                  onSuccess: () => {
-                    if (selectedProvider?.id === row.original.id) {
-                      setSelectedProvider(undefined)
-                      setSyncResult(undefined)
-                    }
-                    toastSuccess('供应商已删除')
-                    void refetchProviders()
-                  },
-                },
-              )
-            }
-          >
-            删除
-          </ConfirmAction>
-        </TableActions>
-      ),
-    },
-  ]
-
-  const modelColumns: DataTableColumnDef<AiModelModel>[] = [
-    {
-      header: '模型标识',
-      accessorKey: 'modelKey',
-      meta: { width: 200 },
-      cell: ({ row }) => <span className="font-mono text-xs">{row.original.modelKey}</span>,
-    },
-    {
-      header: '展示名',
-      accessorKey: 'displayName',
-      cell: ({ row }) => (
-        <EmptyValue
-          value={row.original.displayName}
-          emptyText={<span className="text-muted-foreground">-</span>}
-        >
-          {row.original.displayName}
-        </EmptyValue>
-      ),
-    },
-    {
-      header: '上下文窗口',
-      accessorKey: 'contextWindow',
-      meta: { width: 120 },
-      cell: ({ row }) => (
-        <EmptyValue
-          value={row.original.contextWindow}
-          emptyText={<span className="text-muted-foreground">-</span>}
-        >
-          {row.original.contextWindow?.toLocaleString()}
-        </EmptyValue>
-      ),
-    },
-    {
-      header: '最大输出',
-      accessorKey: 'maxOutputTokens',
-      meta: { width: 110 },
-      cell: ({ row }) => (
-        <EmptyValue
-          value={row.original.maxOutputTokens}
-          emptyText={<span className="text-muted-foreground">-</span>}
-        >
-          {row.original.maxOutputTokens?.toLocaleString()}
-        </EmptyValue>
-      ),
-    },
-    {
-      header: '类型',
-      accessorKey: 'mode',
-      meta: { width: 110 },
-      cell: ({ row }) => <DictTag dict={AiModelMode} value={row.original.mode} />,
-    },
-    {
-      header: '输入模态',
-      accessorKey: 'inputModalities',
-      meta: { width: 150 },
-      cell: ({ row }) => {
-        /**
-         * **未声明（null）与"什么都不支持"（空数组）要分清**：
-         * 前者是"我们不知道"（附件不会被拦，只在会话页提醒），后者是明确声明不支持。
-         * 混成一句话显示，用户会误以为要去后台补配置 —— 或者更糟，以为模型能收图。
-         */
-        const modalities = row.original.inputModalities
-        if (modalities === null) {
-          return <span className="text-xs text-muted-foreground">未声明</span>
-        }
-        if (modalities.length === 0) {
-          return <span className="text-xs text-warning">仅文本（明确声明）</span>
-        }
-        return (
-          <span className="text-xs">
-            {modalities.map((modality) => AiModality.getLabel(modality) ?? modality).join(' · ')}
-          </span>
-        )
-      },
-    },
-    {
-      header: '来源',
-      accessorKey: 'source',
-      meta: { width: 90 },
-      cell: ({ row }) => <DictTag dict={AiModelSource} value={row.original.source} />,
-    },
-    {
-      header: '启用',
-      accessorKey: 'enabled',
-      meta: { width: 80 },
-      cell: ({ row }) => (
-        <Switch
-          checked={row.original.enabled}
-          disabled={updateModelMutation.isPending}
-          aria-label="模型启用状态"
-          onCheckedChange={(checked) => {
-            updateModelMutation.mutate(
-              { modelId: row.original.id, enabled: checked },
-              {
-                onSuccess: () => {
-                  toastSuccess(checked ? '模型已启用' : '模型已停用')
-                  void refetchModels()
-                },
-              },
-            )
-          }}
-        />
-      ),
-    },
-    {
-      header: '最后出现',
-      accessorKey: 'lastSeenAt',
-      meta: { width: 230 },
-      cell: ({ row }) => (
-        <div className="flex items-center gap-2">
-          <DisplayValue
-            type="date"
-            value={row.original.lastSeenAt}
-            emptyText={<span className="text-muted-foreground">未在供应商列表出现</span>}
-          />
-          {isMissingInLastSync(row.original) ? <Tag color="warning">本次未返回</Tag> : null}
-        </div>
-      ),
-    },
-    {
-      header: '操作',
-      id: 'actions',
-      meta: { width: 150 },
-      cell: ({ row }) => (
-        <TableActions>
-          <IconText
-            icon={<PencilIcon />}
-            size="small"
-            type="primary"
-            onClick={() => openEditModel(row.original)}
-          >
-            编辑
-          </IconText>
-          <ConfirmAction
-            title={`确认删除模型「${row.original.modelKey}」？`}
-            description="删除后 agent 不能再选它；下次同步如果供应商还返回它，会重新出现（未启用）。"
-            danger
-            onConfirm={() =>
-              removeModelMutation.mutate(
-                { modelId: row.original.id },
-                {
-                  onSuccess: () => {
-                    toastSuccess('模型已删除')
-                    void refetchModels()
-                  },
-                },
-              )
-            }
-          >
-            删除
-          </ConfirmAction>
-        </TableActions>
-      ),
-    },
-  ]
-
-  return (
-    <div className="flex h-full w-full flex-col gap-4 overflow-auto p-4 sm:py-6">
-      <DataTable<AiProviderModel>
-        title="模型供应商"
-        description="先配「哪家 / 地址 / 密钥」，再从它的接口同步模型明细；密钥只进不出，明文永不回传"
-        toolbar={
-          <>
-            <RefreshButton
-              loading={providersQuery.isFetching}
-              onClick={() => void refetchProviders()}
-            />
-            <Button onClick={openCreateProvider}>
-              <PlusIcon />
-              新建供应商
-            </Button>
-          </>
-        }
-        rowKey="id"
-        loading={providersQuery.isFetching}
-        columns={providerColumns}
-        data={providersQuery.data?.items}
-        page={page}
-        pageSize={pageSize}
-        total={providersQuery.data?.total}
-        onPageChange={(nextPage, nextPageSize) => {
-          setPage(nextPage)
-          setPageSize(nextPageSize)
-        }}
-        emptyText="还没有供应商：点右上角「新建供应商」，填好类型 / 地址 / 密钥后先测连通性，再保存并同步模型"
-      />
-
-      <DataTable<AiModelModel>
-        title={selectedProvider ? `模型明细：${selectedProvider.name}` : '模型明细'}
-        description="agent 运行时只能使用「供应商启用 + 模型启用」的模型；同步不会覆盖你的启停决定，本次未返回的只标注、不禁用"
-        toolbar={
-          <>
-            <RefreshButton
-              loading={modelsQuery.isFetching}
-              disabled={!selectedProvider}
-              onClick={() => void refetchModels()}
-            />
+  /**
+   * 展开区：这家供应商的模型清单。
+   *
+   * 用**行清单**而不是表格：外面已经是卡片（再嵌一层表会变成"卡中卡"），
+   * 而模型每行的字段其实只有两类 —— 身份（标识 / 展示名）与能力（窗口 / 输出 / 模态），
+   * 两行文字 + 右侧开关就能读完，不需要列对齐。
+   */
+  const renderModels = () => {
+    if (!selectedProvider) return null
+    const models = modelsQuery.data?.items ?? []
+    const total = modelsQuery.data?.total ?? 0
+    const totalPages = Math.max(Math.ceil(total / modelPageSize), 1)
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <span>
+              模型 <span className="font-mono tabular-nums text-foreground/80">{total}</span> 个
+            </span>
+            <span>agent 只能使用「供应商启用 + 模型启用」的模型</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1">
             <div className="flex items-center gap-1 rounded-lg bg-surface-2 px-2 transition-colors focus-within:ring-2 focus-within:ring-ring/40">
               <SearchIcon className="ml-0.5 size-3.5 text-muted-foreground" />
               <Input
                 placeholder="搜索模型标识 / 展示名..."
                 value={searchText}
-                disabled={!selectedProvider}
                 onChange={(event) => {
                   setSearchText(event.target.value)
                   if (event.target.value === '') {
@@ -1246,49 +915,440 @@ export default function AiModelsPage() {
                     setModelPage(1)
                   }
                 }}
-                className="h-7 w-48 border-0 bg-transparent px-1 shadow-none focus-visible:ring-0"
+                className="h-7 w-44 bg-transparent px-1 ring-0 focus-visible:ring-0"
               />
             </div>
-            <Button disabled={!selectedProvider} onClick={openCreateModel}>
+            <RefreshButton loading={modelsQuery.isFetching} onClick={() => void refetchModels()} />
+            <Button size="sm" variant="outline" onClick={openCreateModel}>
               <PlusIcon />
-              手工新增模型
+              手工新增
+            </Button>
+          </div>
+        </div>
+
+        {syncResult && syncResult.providerId === selectedProvider.id ? (
+          <Alert>
+            <CloudDownloadIcon />
+            <AlertTitle>最近一次同步结果</AlertTitle>
+            <AlertDescription>
+              供应商本次返回 {syncResult.total} 个模型：新增 {syncResult.created} / 更新{' '}
+              {syncResult.updated} / 未变 {syncResult.unchanged} / 本次未返回 {syncResult.missing}
+              <br />
+              同步时间：
+              <DisplayValue type="date" value={syncResult.syncedAt} />
+              {syncResult.missing > 0
+                ? '（「本次未返回」只提示，可能是下线或限流，不会自动禁用）'
+                : ''}
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
+        {modelsQuery.isLoading ? (
+          <p className="px-1 text-xs text-muted-foreground">正在加载模型…</p>
+        ) : models.length === 0 ? (
+          <p className="rounded-lg bg-surface-1 px-3 py-6 text-center text-xs text-muted-foreground">
+            这个供应商还没有模型：点「同步」从供应商接口拉明细；自建网关拉不全时用「手工新增」
+          </p>
+        ) : (
+          <div className="flex flex-col overflow-hidden rounded-lg bg-surface-1/70">
+            {models.map((model, index) => (
+              <div
+                key={model.id}
+                className={cn(
+                  'flex items-start gap-3 px-3 py-2.5',
+                  index > 0 && 'border-t border-border/60',
+                )}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="truncate text-[13px] font-medium">
+                      {model.displayName || model.modelKey}
+                    </span>
+                    <span className="truncate font-mono text-[11px] text-muted-foreground">
+                      {model.modelKey}
+                    </span>
+                    <DictTag dict={AiModelMode} value={model.mode} />
+                    <DictTag dict={AiModelSource} value={model.source} />
+                    {isMissingInLastSync(model) ? <Tag color="warning">本次未返回</Tag> : null}
+                    {model.enabled ? null : <Tag>已停用</Tag>}
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+                    {/* 窗口 / 输出是万级大数：数量级缩写（1M / 393K），精确值悬停看 */}
+                    <span
+                      title={
+                        model.contextWindow === null
+                          ? undefined
+                          : model.contextWindow.toLocaleString()
+                      }
+                    >
+                      窗口 {compactCount(model.contextWindow)}
+                    </span>
+                    <span
+                      title={
+                        model.maxOutputTokens === null
+                          ? undefined
+                          : model.maxOutputTokens.toLocaleString()
+                      }
+                    >
+                      最大输出 {compactCount(model.maxOutputTokens)}
+                    </span>
+                    <span>
+                      {/*
+                        未声明（null）与"什么都不支持"（空数组）要分清：前者是"我们不知道"，
+                        后者是明确声明不支持。混成一句会让人以为要去补配置，或者以为模型能收图。
+                      */}
+                      {model.inputModalities === null
+                        ? '模态未声明'
+                        : model.inputModalities.length === 0
+                          ? '仅文本（明确声明）'
+                          : model.inputModalities
+                              .map((modality) => AiModality.getLabel(modality) ?? modality)
+                              .join(' · ')}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      最后出现
+                      <DisplayValue
+                        type="date"
+                        relative
+                        value={model.lastSeenAt}
+                        emptyText={<span>未在供应商列表出现</span>}
+                      />
+                    </span>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-3 pl-4">
+                  <Switch
+                    checked={model.enabled}
+                    disabled={updateModelMutation.isPending}
+                    aria-label="模型启用状态"
+                    onCheckedChange={(checked) => {
+                      updateModelMutation.mutate(
+                        { modelId: model.id, enabled: checked },
+                        {
+                          onSuccess: () => {
+                            toastSuccess(checked ? '模型已启用' : '模型已停用')
+                            void refetchModels()
+                          },
+                        },
+                      )
+                    }}
+                  />
+                  <IconText
+                    icon={<PencilIcon />}
+                    size="small"
+                    type="primary"
+                    onClick={() => openEditModel(model)}
+                  >
+                    编辑
+                  </IconText>
+                  <ConfirmAction
+                    title={`确认删除模型「${model.modelKey}」？`}
+                    description="删除后 agent 不能再选它；下次同步如果供应商还返回它，会重新出现（未启用）。"
+                    danger
+                    onConfirm={() =>
+                      removeModelMutation.mutate(
+                        { modelId: model.id },
+                        {
+                          onSuccess: () => {
+                            toastSuccess('模型已删除')
+                            void refetchModels()
+                          },
+                        },
+                      )
+                    }
+                  >
+                    删除
+                  </ConfirmAction>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {total > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span className="font-mono tabular-nums text-foreground/80">共 {total} 条</span>
+            <div className="flex items-center gap-1.5">
+              <Select
+                value={String(modelPageSize)}
+                onValueChange={(value) => {
+                  setModelPageSize(Number(value))
+                  setModelPage(1)
+                }}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="h-7 w-auto gap-1 rounded-md bg-transparent px-1.5 text-muted-foreground ring-0 hover:bg-surface-2"
+                >
+                  <SelectValue />
+                  <span className="font-mono">/页</span>
+                </SelectTrigger>
+                <SelectContent>
+                  {[10, 20, 50].map((size) => (
+                    <SelectItem key={size} value={String(size)}>
+                      {size} 条/页
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="上一页"
+                disabled={modelPage <= 1}
+                onClick={() => setModelPage(modelPage - 1)}
+              >
+                <ChevronLeftIcon />
+              </Button>
+              <span className="px-1 font-mono tabular-nums text-foreground/70">
+                {modelPage}
+                <span className="mx-1 text-muted-foreground/50">/</span>
+                {totalPages}
+              </span>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="下一页"
+                disabled={modelPage >= totalPages}
+                onClick={() => setModelPage(modelPage + 1)}
+              >
+                <ChevronRightIcon />
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex h-full w-full flex-col gap-4 overflow-auto p-4 sm:py-6">
+      <PageToolbar
+        title="模型供应商"
+        description="先配「哪家 / 地址 / 密钥」，再从它的接口同步模型明细；密钥只进不出，明文永不回传。同步与探测优先用「上游 Key」池里的 key，池空才用这里配的那把"
+        extra={
+          <>
+            <RefreshButton
+              loading={providersQuery.isFetching}
+              onClick={() => void refetchProviders()}
+            />
+            <Button onClick={openCreateProvider}>
+              <PlusIcon />
+              新建供应商
             </Button>
           </>
         }
-        rowKey="id"
-        loading={modelsQuery.isFetching}
-        columns={modelColumns}
-        data={selectedProvider ? modelsQuery.data?.items : []}
-        page={modelPage}
-        pageSize={modelPageSize}
-        total={selectedProvider ? modelsQuery.data?.total : 0}
-        onPageChange={(nextPage, nextPageSize) => {
-          setModelPage(nextPage)
-          setModelPageSize(nextPageSize)
-        }}
-        emptyText={
-          selectedProvider
-            ? '这个供应商还没有模型：点「同步模型」从供应商接口拉明细；自建网关拉不全时用「手工新增模型」补齐'
-            : '请先在上方供应商列表点「模型」选中一个供应商，再同步 / 启用它的模型'
-        }
       />
 
-      {/* 同步结果（toast 会消失，这里留一份可回看的明细） */}
-      {syncResult && selectedProvider?.id === syncResult.providerId ? (
-        <Alert>
-          <CloudDownloadIcon />
-          <AlertTitle>最近一次同步结果</AlertTitle>
-          <AlertDescription>
-            供应商本次返回 {syncResult.total} 个模型：新增 {syncResult.created} / 更新{' '}
-            {syncResult.updated} / 未变 {syncResult.unchanged} / 本次未返回 {syncResult.missing}
-            <br />
-            同步时间：
-            <DisplayValue type="date" value={syncResult.syncedAt} />
-            {syncResult.missing > 0
-              ? '（「本次未返回」只提示，可能是下线或限流，不会自动禁用）'
-              : ''}
-          </AlertDescription>
-        </Alert>
+      {/*
+        供应商用**卡片列表**（不是表格）：一家供应商是一个"接入"，字段固定但少、且展开后要容纳
+        它自己的模型清单 —— 表格做不了这种"行内展开子内容而且宽度不被父表列切碎"。
+        卡片头部整块可点 = 展开/收起（a11y 交给 Accordion 的 trigger），右侧是启停与操作，互不误触。
+      */}
+      {providersQuery.isLoading ? (
+        <div className="rounded-xl bg-card p-8 text-center text-sm text-muted-foreground">
+          加载中…
+        </div>
+      ) : (providersQuery.data?.items.length ?? 0) === 0 ? (
+        <div className="rounded-xl bg-card p-8 text-center">
+          <p className="text-sm">还没有供应商</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            点右上角「新建供应商」，填好类型 / 地址 / 密钥后先测连通性，再保存并同步模型
+          </p>
+        </div>
+      ) : (
+        <Accordion
+          className="flex flex-col gap-3"
+          value={selectedProvider ? [selectedProvider.id] : []}
+          onValueChange={(value) => {
+            const next = (value as string[])[0]
+            if (!next) {
+              setSelectedProvider(undefined)
+              setSyncResult(undefined)
+              return
+            }
+            const provider = providersQuery.data?.items.find((item) => item.id === next)
+            if (provider) handleSelectProvider(provider)
+          }}
+        >
+          {(providersQuery.data?.items ?? []).map((provider) => {
+            const isOpen = selectedProvider?.id === provider.id
+            return (
+              <AccordionItem
+                key={provider.id}
+                value={provider.id}
+                className="rounded-xl bg-card ring-1 ring-border/70 transition-colors data-[expanded]:ring-brand/50"
+              >
+                <div className="flex items-start gap-4 px-4 pt-4 pb-3">
+                  {/* 外层要自己 flex-1：Accordion 把 Trigger 包在 `div.flex` 里，那层不吃 flex-1，
+                      否则右侧操作簇会紧贴内容（2026-12-03 反馈「这里要加间距」）*/}
+                  <div className="min-w-0 flex-1">
+                    <AccordionTrigger className="items-start gap-3 py-0 text-left hover:no-underline">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2 text-muted-foreground"
+                          aria-hidden
+                        >
+                          <BoxesIcon className="size-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="truncate text-[15px] font-medium">
+                              {provider.name}
+                            </span>
+                            <span className="font-mono text-[11px] text-muted-foreground">
+                              {provider.slug}
+                            </span>
+                            <DictTag dict={AiProviderKind} value={provider.kind} />
+                            {provider.hasApiKey ? (
+                              <Tag>{provider.apiKeyHint ?? '已配置密钥'}</Tag>
+                            ) : (
+                              <Tag color="warning">未配置密钥</Tag>
+                            )}
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                            <span className="max-w-[420px] truncate font-mono">
+                              {provider.baseUrl ?? '官方默认地址'}
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              最后同步
+                              <DisplayValue
+                                type="date"
+                                value={provider.lastSyncedAt}
+                                emptyText={<span>从未同步</span>}
+                              />
+                            </span>
+                            {provider.lastSyncError ? (
+                              <EllipsisText
+                                className="max-w-[260px] text-[11px] text-destructive"
+                                tooltip
+                              >
+                                {provider.lastSyncError}
+                              </EllipsisText>
+                            ) : null}
+                          </div>
+                        </div>
+                      </div>
+                    </AccordionTrigger>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3 border-l border-border/60 pt-0.5 pl-3">
+                    <Switch
+                      checked={provider.enabled}
+                      disabled={updateProviderMutation.isPending}
+                      aria-label="供应商启用状态"
+                      onCheckedChange={(checked) => {
+                        updateProviderMutation.mutate(
+                          { providerId: provider.id, enabled: checked },
+                          {
+                            onSuccess: () => {
+                              toastSuccess(checked ? '供应商已启用' : '供应商已停用')
+                              void refetchProviders()
+                            },
+                          },
+                        )
+                      }}
+                    />
+                    <IconText
+                      icon={<CloudDownloadIcon />}
+                      size="small"
+                      type="primary"
+                      loading={syncMutation.isPending}
+                      disabled={syncMutation.isPending}
+                      onClick={() =>
+                        syncMutation.mutate(
+                          { providerId: provider.id },
+                          {
+                            onSuccess: (result) => {
+                              if (selectedProvider?.id === result.providerId) setSyncResult(result)
+                              toastSuccess(
+                                `「${provider.name}」模型同步完成`,
+                                `新增 ${result.created} / 更新 ${result.updated} / 未变 ${result.unchanged} / 本次未返回 ${result.missing}`,
+                              )
+                              void refetchProviders()
+                              if (selectedProvider) void refetchModels()
+                            },
+                          },
+                        )
+                      }
+                    >
+                      同步
+                    </IconText>
+                    <IconText
+                      icon={<PencilIcon />}
+                      size="small"
+                      type="primary"
+                      onClick={() => openEditProvider(provider)}
+                    >
+                      编辑
+                    </IconText>
+                    <ConfirmAction
+                      title={`确认删除供应商「${provider.name}」？`}
+                      description="它下面的模型会一并软删；配置类数据保留历史，便于排查当时用的是哪个模型。"
+                      danger
+                      onConfirm={() =>
+                        removeProviderMutation.mutate(
+                          { providerId: provider.id },
+                          {
+                            onSuccess: () => {
+                              if (selectedProvider?.id === provider.id) {
+                                setSelectedProvider(undefined)
+                                setSyncResult(undefined)
+                              }
+                              toastSuccess('供应商已删除')
+                              void refetchProviders()
+                            },
+                          },
+                        )
+                      }
+                    >
+                      删除
+                    </ConfirmAction>
+                  </div>
+                </div>
+
+                <AccordionContent className="border-t border-border/60 px-4 pt-3 pb-4">
+                  {isOpen ? renderModels() : null}
+                </AccordionContent>
+              </AccordionItem>
+            )
+          })}
+        </Accordion>
+      )}
+
+      {/* 供应商分页（条目很少，但保留翻页避免一屏拉太长） */}
+      {/* 同步结果放在展开区里（跟着供应商走），toast 消失后还能回看 */}
+
+      {(providersQuery.data?.total ?? 0) > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span className="font-mono tabular-nums text-foreground/80">
+            共 {providersQuery.data?.total ?? 0} 个供应商
+          </span>
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="上一页"
+              disabled={page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
+              <ChevronLeftIcon />
+            </Button>
+            <span className="px-1 font-mono tabular-nums text-foreground/70">
+              {page}
+              <span className="mx-1 text-muted-foreground/50">/</span>
+              {Math.max(Math.ceil((providersQuery.data?.total ?? 0) / pageSize), 1)}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="下一页"
+              disabled={page >= Math.ceil((providersQuery.data?.total ?? 0) / pageSize)}
+              onClick={() => setPage(page + 1)}
+            >
+              <ChevronRightIcon />
+            </Button>
+          </div>
+        </div>
       ) : null}
 
       {/* 新建 / 编辑供应商（同一个表单：编辑走 form.reset 预填） */}

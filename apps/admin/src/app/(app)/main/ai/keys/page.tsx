@@ -32,6 +32,8 @@ import { useServerClient } from '@/lib/server-client'
  *
  * 网关挑选上游密钥的顺序（`apps/model-gateway` 的 `ProviderKeyService.pick`）：
  * 按权重从**启用且未冷却、未超配额**的 key 里挑一把；池为空时回退到供应商上配的那把密钥。
+ * **同步模型 / 连通性测试也走这个池**（`peek`：同样按权重挑，但不占 rpm、不看额度 ——
+ * 2026-12-03 用户裁决 A），所以"新 key 放进池里"就够，不必再去模型页改一遍。
  * 所以这个页面的三件事与运行时一一对应：
  * 1. **能挑到哪几把** —— 启用 / 停用（`status`）；
  * 2. **能挑多勤** —— `rpm` / `tpm` / 每日 token / 每日成本上限（达到即当天跳过）；
@@ -340,12 +342,8 @@ export default function AiKeysPage() {
       header: '名称',
       accessorKey: 'label',
       meta: { width: 200 },
-      cell: ({ row }) => (
-        <div className="flex flex-col gap-0.5">
-          <span className="font-medium">{row.original.label}</span>
-          <span className="font-mono text-xs text-muted-foreground">{row.original.id}</span>
-        </div>
-      ),
+      // 只显示名称：主键 id 不上屏（2026-12-03 口径）
+      cell: ({ row }) => <span className="font-medium">{row.original.label}</span>,
     },
     {
       header: '状态',

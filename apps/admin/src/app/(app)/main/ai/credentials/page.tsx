@@ -33,6 +33,7 @@ import {
   type CredentialTemplate,
 } from '@repo/shared'
 import { KeyRoundIcon, PencilIcon, PlusIcon, SearchIcon } from 'lucide-react'
+import { JsonEditor } from '@/components/json-editor'
 
 /**
  * 个人凭据管理（`docs/design/workspace-cli-credentials.md` §6.4 / §6.10.2）。
@@ -218,7 +219,7 @@ export default function CredentialsPage() {
         <div className="text-xs text-muted-foreground">
           <div>{CredentialLifetime.getLabel(row.original.lifetime) ?? row.original.lifetime}</div>
           {row.original.expiresAt ? (
-            <DisplayValue type="date" value={row.original.expiresAt} />
+            <DisplayValue type="date" relative value={row.original.expiresAt} />
           ) : null}
         </div>
       ),
@@ -231,6 +232,7 @@ export default function CredentialsPage() {
         <EmptyValue value={row.original.lastUsedAt} emptyText={<Tag>未使用</Tag>}>
           <DisplayValue
             type="date"
+            relative
             value={row.original.lastUsedAt}
             className="text-xs text-muted-foreground"
           />
@@ -392,9 +394,16 @@ export default function CredentialsPage() {
           {
             name: 'inject',
             label: '注入规则（JSON 数组）',
-            widget: 'textarea',
             required: true,
-            props: { rows: 10, className: 'font-mono text-xs' },
+            // 统一走 Monaco（2026-12-03）：注入规则是 JSON 数组，文本框里改一条映射要数括号
+            render: ({ field }) => (
+              <JsonEditor
+                height={260}
+                value={String(field.state.value ?? '')}
+                onChange={(next) => field.handleChange(next)}
+                extraHint="JSON 合法 · 整体是一个数组"
+              />
+            ),
           },
         ]}
         onCancel={injectDialog.close}

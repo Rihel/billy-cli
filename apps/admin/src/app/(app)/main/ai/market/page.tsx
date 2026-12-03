@@ -21,6 +21,7 @@ import {
 import type { DataTableColumnDef } from '@repo/ui'
 import type { MarketItemModel } from '@repo/shared'
 import { PlusIcon, SearchIcon, Trash2Icon } from 'lucide-react'
+import { JsonEditor } from '@/components/json-editor'
 
 /**
  * AI 市场（v1 只做 MCP 区，`docs/design/workspace-cli-credentials.md` §6.9）。
@@ -184,9 +185,16 @@ export default function MarketPage() {
           {
             name: 'payload',
             label: 'payload（JSON）',
-            widget: 'textarea',
             required: true,
-            props: { rows: 8, className: 'font-mono text-xs' },
+            // 统一走 Monaco（2026-12-03）
+            render: ({ field }) => (
+              <JsonEditor
+                height={180}
+                value={String(field.state.value ?? '')}
+                onChange={(next) => field.handleChange(next)}
+                extraHint={'JSON 合法 · 如 { "service": "docs" }'}
+              />
+            ),
           },
         ]}
         onCancel={dialog.close}

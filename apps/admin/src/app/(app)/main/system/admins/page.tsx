@@ -216,7 +216,12 @@ export default function AdminsPage() {
       accessorKey: 'createdAt',
       meta: { width: 180 },
       cell: ({ getValue }) => (
-        <DisplayValue type="date" value={getValue()} className="text-xs text-muted-foreground" />
+        <DisplayValue
+          type="date"
+          relative
+          value={getValue()}
+          className="text-xs text-muted-foreground"
+        />
       ),
     },
     {

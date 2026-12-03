@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useServerClient } from '@/lib/server-client'
 import { useQuery } from '@tanstack/react-query'
 import { Button, cn, PageToolbar } from '@repo/ui'
+import { compactCount, formatDurationMs } from '@repo/shared'
 import type { AgentUsageBucketModel } from '@repo/shared'
 import { formatFileSize } from '@repo/shared/browser'
 import {
@@ -39,25 +40,29 @@ function StatBlock({
   hint?: string
   format?: (value: number) => string
   icon?: ReactNode
-  tone?: 'brand' | 'warning' | 'info' | 'success'
+  tone?: 'brand' | 'warning' | 'info' | 'success' | 'destructive'
 }) {
   const toneClass =
-    tone === 'warning'
-      ? 'bg-warning/12 text-warning'
-      : tone === 'info'
-        ? 'bg-info/12 text-info'
-        : tone === 'success'
-          ? 'bg-success/12 text-success'
-          : 'bg-brand/10 text-brand'
+    tone === 'destructive'
+      ? 'bg-destructive/12 text-destructive'
+      : tone === 'warning'
+        ? 'bg-warning/12 text-warning'
+        : tone === 'info'
+          ? 'bg-info/12 text-info'
+          : tone === 'success'
+            ? 'bg-success/12 text-success'
+            : 'bg-brand/10 text-brand'
   // 平涂淡色（不用渐变：大面积渐变在浅底上会显脏）
   const washClass =
-    tone === 'warning'
-      ? 'bg-warning/[0.07]'
-      : tone === 'info'
-        ? 'bg-info/[0.06]'
-        : tone === 'success'
-          ? 'bg-success/[0.06]'
-          : 'bg-brand/[0.06]'
+    tone === 'destructive'
+      ? 'bg-destructive/[0.06]'
+      : tone === 'warning'
+        ? 'bg-warning/[0.07]'
+        : tone === 'info'
+          ? 'bg-info/[0.06]'
+          : tone === 'success'
+            ? 'bg-success/[0.06]'
+            : 'bg-brand/[0.06]'
 
   return (
     <div className={cn('rounded-xl px-4 py-3.5 transition-colors dark:bg-surface-2', washClass)}>
@@ -100,19 +105,11 @@ function CompactStat({
   )
 }
 
-/** 千分位以内原样、千 / 百万缩写（用量数字只看量级，不堆精确位） */
-const compactNumber = (value: number): string => {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
-  if (value >= 1000) return `${(value / 1000).toFixed(1)}k`
-  return String(Math.round(value))
-}
+/** 用量数字：与列表页同一套数量级缩写（shared 的 compactCount），不各写一份 */
+const compactNumber = (value: number): string => compactCount(value)
 
-/** 毫秒 → 人话（首字 / 平均耗时都不该显示 123456ms） */
-const durationText = (ms: number): string => {
-  if (!ms) return '-'
-  const rounded = Math.round(ms)
-  return rounded < 1000 ? `${rounded}ms` : `${(rounded / 1000).toFixed(1)}s`
-}
+/** 耗时：shared 的 formatDurationMs（ms / s / m / h 四档，和网关用量页同一口径） */
+const durationText = (ms: number): string => formatDurationMs(ms)
 
 const dateLabel = (date: string): string => date.slice(5)
 
@@ -355,7 +352,7 @@ export default function DashboardPage() {
               ))}
             </div>
             <Link
-              href="/main/ai/audit"
+              href="/main/ai/usage"
               className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
             >
               查看明细 →
@@ -394,7 +391,16 @@ export default function DashboardPage() {
                 value={successRate}
                 format={(next) => `${Math.round(next)}%`}
                 hint={`成功 ${totals.succeeded} · 失败 ${totals.failed}`}
-                tone="success"
+                // 只有"状态类"数字才用语义色：≥99% 绿、≥90% 琥珀、其余红
+                tone={
+                  successRate === null
+                    ? 'brand'
+                    : successRate >= 99
+                      ? 'success'
+                      : successRate >= 90
+                        ? 'warning'
+                        : 'destructive'
+                }
                 icon={<CircleCheckIcon className="size-4" />}
               />
               <StatBlock
@@ -402,7 +408,6 @@ export default function DashboardPage() {
                 value={totals.avgFirstTokenMs || null}
                 format={durationText}
                 hint={`平均耗时 ${durationText(totals.avgDurationMs)}`}
-                tone="info"
                 icon={<TimerIcon className="size-4" />}
               />
             </div>
@@ -463,21 +468,18 @@ export default function DashboardPage() {
               value={files.data.bytes}
               format={formatFileSize}
               hint="对象存储占用"
-              tone="info"
               icon={<HardDriveIcon className="size-4" />}
             />
             <StatBlock
               label="用户上传"
               value={files.data.userCount}
               hint={formatFileSize(files.data.userBytes)}
-              tone="success"
               icon={<UsersIcon className="size-4" />}
             />
             <StatBlock
               label="AI 生成"
               value={files.data.aiCount}
               hint={formatFileSize(files.data.aiBytes)}
-              tone="warning"
               icon={<BotIcon className="size-4" />}
             />
           </div>

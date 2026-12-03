@@ -210,9 +210,16 @@ export function DataTable<T extends object>({
                   onPageChange?.(1, nextSize)
                 }}
               >
+                {/*
+                  每页条数选择器：**安静的文字控件**，不是一个"表单框"。
+                  原先写的是 `px-0 border-0 bg-transparent` —— 但 `border-0` 管不到 `ring`
+                  （SelectTrigger 自带 `ring-1 ring-inset ring-border`），于是左右留白被 `px-0`
+                  吃光、外圈还留着一道描边，`10` 直接贴在框线上（2026-12-03 反馈「切换页数的文字贴边」）。
+                  现在：`ring-0` 去掉描边，左右各留 6px，悬停给一层淡底提示可点。
+                */}
                 <SelectTrigger
                   size="sm"
-                  className="h-7 w-auto gap-1 border-0 bg-transparent px-0 text-muted-foreground shadow-none hover:text-foreground"
+                  className="h-7 w-auto gap-1 rounded-md bg-transparent px-1.5 text-muted-foreground ring-0 hover:bg-surface-2 hover:text-foreground"
                 >
                   <SelectValue />
                   <span className="font-mono">/页</span>

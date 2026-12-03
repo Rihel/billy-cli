@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { WorkspaceBackend, WorkspaceModel } from '@repo/shared'
-import { Button, IconText, PageToolbar, Tag, toastError, toastSuccess } from '@repo/ui'
+import { Button, cn, IconText, PageToolbar, Tag, toastError, toastSuccess } from '@repo/ui'
 import {
   BoxesIcon,
   FolderOpenIcon,
@@ -163,46 +163,97 @@ function WorkspaceCard({
 }) {
   const me = useAuthStore((s) => s.adminInfo?.id)
   const running = item.runtime.state === 'running'
-  const stateLabel = running
-    ? '运行中'
+  /**
+   * 运行态：一个取值喂三处 —— 状态点、状态文字、左上角图标色片（**颜色 + 文案成对**，§2.5）。
+   * 图标色片跟着状态变色，卡片一眼就能分"在跑 / 停了"，而不是四张一模一样的白卡
+   * （2026-12-03 反馈「工作区的卡片太素了」）。
+   */
+  const state = running
+    ? {
+        label: '运行中',
+        chip: 'bg-success/10 text-success',
+        dot: 'bg-success',
+        text: 'text-success',
+      }
     : item.desiredStatus === 'running'
-      ? '启动中'
+      ? {
+          label: '启动中',
+          chip: 'bg-warning/12 text-warning',
+          dot: 'bg-warning',
+          text: 'text-warning',
+        }
       : item.runtime.state === 'unknown'
-        ? '不可用'
-        : '已停止'
+        ? {
+            label: '不可用',
+            chip: 'bg-destructive/10 text-destructive',
+            dot: 'bg-destructive',
+            text: 'text-destructive',
+          }
+        : {
+            label: '已停止',
+            chip: 'bg-surface-2 text-muted-foreground',
+            dot: 'bg-muted-foreground/50',
+            text: 'text-muted-foreground',
+          }
   return (
-    <div className="rounded-lg border border-border p-4">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <BoxesIcon className="size-4 shrink-0 text-muted-foreground" />
-            <span className="truncate font-medium">{item.name}</span>
-            {item.isDefault ? <Tag>默认</Tag> : null}
-          </div>
-          <p className="mt-1 truncate text-xs text-muted-foreground">
-            {BACKEND_LABEL[item.backend]} · {item.image ?? '默认镜像'} · {item.driver ?? '自动'} ·{' '}
-            {item.fileAccess === 'write' ? '可写' : '只读'}
-          </p>
-          <p
-            className="mt-0.5 truncate text-xs text-muted-foreground"
-            title={item.root ?? undefined}
+    /*
+      卡片分三段：**头部**（图标色片 + 名称 + 状态）/ **运行规格**（chips + 落盘位置）/ **操作**（发丝线分开）。
+      加这三样是为了让卡片"有内容"而不是四张白板：① 图标色片跟随运行态变色（还有一层语义）；
+      ② 名称放大到 15px，和下面的 chips 拉开层级；③ 操作区用一条发丝线托底，按钮不再悬在空白里。
+    */
+    <div className="flex h-full flex-col rounded-xl bg-card p-4 ring-1 ring-border/70 transition-colors hover:ring-brand/40">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            className={cn('grid size-9 shrink-0 place-items-center rounded-lg', state.chip)}
+            aria-hidden
           >
-            保存在：{item.root ?? '容器内 /workspace（临时）'}
-          </p>
-          {item.ownerId !== me ? (
-            <div className="mt-1">
+            <BoxesIcon className="size-4" />
+          </span>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-[15px] font-medium">{item.name}</span>
+            {item.isDefault ? <Tag>默认</Tag> : null}
+            {item.ownerId !== me ? (
               <IconText
                 icon={<UserRoundIcon />}
                 size="small"
+                className="text-muted-foreground"
                 tooltip={`所属用户：${item.ownerName ?? item.ownerId}`}
                 aria-label={`所属用户：${item.ownerName ?? item.ownerId}`}
               />
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </div>
-        <Tag>{stateLabel}</Tag>
+        {/* 状态：小圆点 + 文案（颜色 + 文字成对，不靠单一色相表达） */}
+        <span className="flex shrink-0 items-center gap-1.5 text-xs">
+          <span className={cn('size-1.5 rounded-full', state.dot)} aria-hidden />
+          <span className={state.text}>{state.label}</span>
+        </span>
       </div>
-      <div className="mt-3 flex items-center gap-2">
+
+      {/*
+        一行"运行规格"chips：语言 / 驱动 / 镜像 / 文件权限 —— 扫一眼就知道这个工作区怎么跑的。
+        原先是一条 `text-xs text-muted-foreground` 的长句（`容器 · 默认镜像 · container · 可写`），
+        和标题同权重、又没有分隔，读起来是一行灰字（2026-12-03 反馈）。
+      */}
+      <div className="mt-3 flex flex-wrap items-center gap-1">
+        <Tag color="processing">{BACKEND_LABEL[item.backend]}</Tag>
+        <Tag>{item.driver ?? '自动'}</Tag>
+        <Tag>{item.image ?? '默认镜像'}</Tag>
+        <Tag color={item.fileAccess === 'write' ? 'warning' : 'default'}>
+          {item.fileAccess === 'write' ? '可写' : '只读'}
+        </Tag>
+      </div>
+
+      {/* 落盘位置：技术字段走等宽字体，压成一行，悬停看完整值 */}
+      <p
+        className="mt-2 truncate font-mono text-[11px] text-muted-foreground"
+        title={item.root ?? undefined}
+      >
+        {item.root ?? '容器内 /workspace（临时）'}
+      </p>
+
+      <div className="mt-auto flex items-center gap-2 border-t border-border/60 pt-3">
         {running ? (
           <Button size="sm" variant="outline" onClick={() => onStop(item.id)} disabled={busy}>
             <SquareIcon className="size-3.5" />

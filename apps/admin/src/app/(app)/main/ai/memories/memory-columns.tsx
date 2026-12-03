@@ -1,9 +1,8 @@
 'use client'
 
-import dayjs from 'dayjs'
 import { AiMemoryKind, AiMemorySource } from '@repo/shared'
 import type { AiMemoryModel } from '@repo/shared'
-import { ConfirmAction, DictTag, IconText, Switch, TableActions } from '@repo/ui'
+import { ConfirmAction, DictTag, DisplayValue, IconText, Switch, TableActions } from '@repo/ui'
 import type { DataTableColumnDef } from '@repo/ui'
 import { PencilIcon, Trash2Icon } from 'lucide-react'
 
@@ -28,9 +27,11 @@ export const buildMemoryColumns = (
     header: '归属',
     accessorKey: 'userId',
     meta: { width: 150 },
+    // 页面不显示主键 id（2026-12-03 口径）：归属显示**用户姓名**，
+    // 名称由后台按 userId 回表 join（admins → users，`realName` 优先、退回 `email`）。
     cell: ({ row }) => (
       <div className="flex flex-col gap-0.5">
-        <span className="font-mono text-xs">{row.original.userId}</span>
+        <span className="truncate text-xs">{row.original.ownerName || '未知用户'}</span>
         <span className="text-[11px] text-muted-foreground">
           {row.original.agentKey ?? '全部 agent'}
         </span>
@@ -88,14 +89,15 @@ export const buildMemoryColumns = (
     header: '更新时间',
     accessorKey: 'updatedAt',
     meta: { width: 140 },
-    cell: ({ row }) =>
-      row.original.updatedAt ? (
-        <span className="text-xs text-muted-foreground">
-          {dayjs(row.original.updatedAt).format('MM-DD HH:mm')}
-        </span>
-      ) : (
-        <span className="text-xs text-muted-foreground">—</span>
-      ),
+    // 相对时间（「3 天前」）比 "11-22 22:48" 更能回答"这条记忆新不新"；悬停看精确值
+    cell: ({ row }) => (
+      <DisplayValue
+        type="date"
+        relative
+        value={row.original.updatedAt}
+        className="text-xs text-muted-foreground"
+      />
+    ),
   },
   {
     header: '操作',

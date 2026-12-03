@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
-  Badge,
   Button,
   Card,
   CardContent,
@@ -13,8 +12,10 @@ import {
   DateRangePicker,
   DisplayValue,
   RefreshButton,
+  Tag,
 } from '@repo/ui'
 import type { DataTableColumnDef, DateRangeValue } from '@repo/ui'
+import { compactCount, formatDurationMs } from '@repo/shared'
 import type {
   GatewayUsageItemModel,
   GatewayUsageListDto,
@@ -38,18 +39,26 @@ const defaultRange = (): DateRangeValue => {
 }
 
 const formatCost = (micros: number): string => `¥${(micros / 1_000_000).toFixed(4)}`
-const formatTokens = (value: number | null): string =>
-  value === null ? '—' : value.toLocaleString()
-const formatMs = (value: number | null): string => (value === null ? '—' : `${value} ms`)
+/**
+ * token 数：万级大数用数量级缩写（`39.4M`），精确值放 `title`。
+ * 一列 8 位数字既占宽又没法一眼比大小，而 token 的比较只需要量级。
+ */
+const formatTokens = (value: number | null): string => compactCount(value)
+const formatMs = (value: number | null): string => formatDurationMs(value)
 
-const statusVariant: Record<
-  GatewayUsageStatus,
-  'default' | 'destructive' | 'secondary' | 'outline'
-> = {
-  success: 'default',
-  error: 'destructive',
-  aborted: 'secondary',
-  rejected: 'outline',
+/** 状态 → 语义色（Tag 的预设名）：成功绿 / 失败红 / 中止琥珀 / 拒绝中性 */
+const STATUS_COLOR: Record<GatewayUsageStatus, string> = {
+  success: 'success',
+  error: 'error',
+  aborted: 'warning',
+  rejected: 'default',
+}
+
+const STATUS_LABEL: Record<GatewayUsageStatus, string> = {
+  success: '成功',
+  error: '失败',
+  aborted: '中止',
+  rejected: '拒绝',
 }
 
 const columns = (): DataTableColumnDef<GatewayUsageItemModel>[] => [
@@ -61,32 +70,54 @@ const columns = (): DataTableColumnDef<GatewayUsageItemModel>[] => [
   {
     id: 'status',
     header: '状态',
+    // 语义色 + 文案成对出现（设计语言 §2.5）。原先 success 用 `Badge variant="default"`
+    // = 近黑（主按钮色），在一张表里看着像按钮，不是"状态"。
     cell: ({ row }) => (
-      <Badge variant={statusVariant[row.original.status] ?? 'outline'}>
-        {row.original.status}
+      <Tag color={STATUS_COLOR[row.original.status]}>
+        {STATUS_LABEL[row.original.status]}
         {row.original.httpStatus ? ` ${row.original.httpStatus}` : ''}
-      </Badge>
+      </Tag>
     ),
   },
   {
     id: 'model',
-    header: '模型',
-    cell: ({ row }) => (
-      <div className="flex flex-col">
-        <span className="text-sm">{row.original.modelName ?? row.original.modelKey ?? '—'}</span>
-        <span className="text-xs text-muted-foreground">{row.original.providerName ?? '—'}</span>
-      </div>
-    ),
+    header: '供应商 / 模型',
+    // 「供应商名 / 模型名」一行说清是谁（2026-12-03 口径）；模型标识不上屏，只留完整值给悬停
+    cell: ({ row }) => {
+      const provider = row.original.providerName ?? '未知供应商'
+      const model = row.original.modelName ?? row.original.modelKey ?? '—'
+      return (
+        <span
+          className="flex min-w-0 items-baseline gap-1 text-sm"
+          title={row.original.modelKey ?? undefined}
+        >
+          <span className="truncate text-muted-foreground" title={provider}>
+            {provider}
+          </span>
+          <span className="text-muted-foreground/50">/</span>
+          <span className="truncate" title={model}>
+            {model}
+          </span>
+        </span>
+      )
+    },
   },
   {
-    id: 'run',
-    header: '归因',
-    cell: ({ row }) => (
-      <div className="flex flex-col text-xs text-muted-foreground">
-        <span>{row.original.runId ?? '非 run 调用'}</span>
-        <span>{row.original.conversationId ?? ''}</span>
-      </div>
-    ),
+    id: 'conversation',
+    header: '会话',
+    // 页面不显示主键 id（2026-12-03 口径）：改为会话标题，非 run 调用标「直接调用」。
+    // 标题由后台按 conversationId 批量回表 join（见 gateway-usage.service）。
+    cell: ({ row }) =>
+      row.original.runId ? (
+        <span
+          className="line-clamp-1 max-w-[220px] text-xs"
+          title={row.original.conversationTitle ?? undefined}
+        >
+          {row.original.conversationTitle || '未命名会话'}
+        </span>
+      ) : (
+        <span className="text-xs text-muted-foreground">直接调用</span>
+      ),
   },
   {
     id: 'tokens',
@@ -125,11 +156,21 @@ const columns = (): DataTableColumnDef<GatewayUsageItemModel>[] => [
 ]
 
 const reconcileColumns = (): DataTableColumnDef<GatewayUsageReconcileItemModel>[] => [
-  { id: 'runId', header: 'run', cell: ({ row }) => row.original.runId },
   {
-    id: 'conversationId',
+    id: 'conversation',
     header: '会话',
-    cell: ({ row }) => row.original.conversationId ?? '—',
+    // 对账原本靠 runId 定位；页面不显示主键后改显示会话标题 + 本轮开始时间，
+    // runId 仍保留在接口里（诊断用），只是不再上屏。
+    cell: ({ row }) => (
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="line-clamp-1 max-w-[220px] text-xs">
+          {row.original.conversationTitle || '未命名会话'}
+        </span>
+        <span className="text-[11px] text-muted-foreground">
+          <DisplayValue type="date" value={row.original.runCreatedAt} />
+        </span>
+      </div>
+    ),
   },
   {
     id: 'gateway',
@@ -262,17 +303,21 @@ export default function GatewayUsagePage() {
         <MetricCard title="成功率" value={successRate} />
         <MetricCard
           title="总 Token"
-          value={summary ? summary.totals.totalTokens.toLocaleString() : '—'}
+          value={summary ? compactCount(summary.totals.totalTokens) : '—'}
           hint={
             summary
-              ? `入 ${summary.totals.inputTokens} / 出 ${summary.totals.outputTokens}`
+              ? `入 ${compactCount(summary.totals.inputTokens)} / 出 ${compactCount(summary.totals.outputTokens)}`
               : undefined
           }
         />
         <MetricCard title="成本" value={summary ? formatCost(summary.totals.costMicros) : '—'} />
         <MetricCard
           title="平均 TTFT / 耗时"
-          value={summary ? `${summary.totals.avgTtftMs} / ${summary.totals.avgDurationMs} ms` : '—'}
+          value={
+            summary
+              ? `${formatDurationMs(summary.totals.avgTtftMs)} / ${formatDurationMs(summary.totals.avgDurationMs)}`
+              : '—'
+          }
           hint={summary ? `缺 usage ${summary.totals.usageMissing} 次` : undefined}
         />
       </div>
@@ -409,8 +454,7 @@ const DimensionCard = ({
           <div key={item.key} className="flex items-center justify-between gap-3 text-sm">
             <span className="min-w-0 truncate">{item.label}</span>
             <span className="shrink-0 font-mono text-xs text-muted-foreground">
-              {item.calls} 次 · {item.totalTokens.toLocaleString()} tok ·{' '}
-              {formatCost(item.costMicros)}
+              {item.calls} 次 · {compactCount(item.totalTokens)} tok · {formatCost(item.costMicros)}
             </span>
           </div>
         ))

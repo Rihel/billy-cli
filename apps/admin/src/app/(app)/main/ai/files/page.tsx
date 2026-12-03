@@ -220,6 +220,7 @@ export default function AiFilesPage() {
       cell: ({ row }) => (
         <DisplayValue
           type="date"
+          relative
           value={row.original.createdAt}
           className="text-xs text-muted-foreground"
         />
