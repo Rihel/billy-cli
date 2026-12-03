@@ -1,6 +1,7 @@
 'use client'
 
 import { Button, Input, Switch } from '@repo/ui'
+import { JsonEditor } from '@/components/json-editor'
 import type { AiToolWorkspaceStatusModel } from '@repo/shared'
 import { RotateCcwIcon, TriangleAlertIcon } from 'lucide-react'
 
@@ -163,11 +164,14 @@ const ConfigFieldRow = ({
           />
         )
       case 'json':
+        // 复杂结构没有专门的控件：用 Monaco JSON 编辑器兜底（原先是一行 Input，长 JSON 根本没法改）
         return (
-          <Input
-            className="font-mono text-xs"
-            value={typeof value === 'string' ? value : JSON.stringify(value)}
-            onChange={(event) => onChange(spec.key, event.target.value)}
+          <JsonEditor
+            height={140}
+            showToolbar={false}
+            value={typeof value === 'string' ? value : JSON.stringify(value, null, 2)}
+            onChange={(next) => onChange(spec.key, next)}
+            extraHint="JSON 合法；留空 = 用代码默认值"
           />
         )
       default:

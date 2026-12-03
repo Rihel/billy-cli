@@ -32,6 +32,11 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   java: 'java',
   js: 'javascript',
   jsx: 'javascript',
+  // ESM / CommonJS 也都是 JS：`.mjs` / `.cjs` 不补就落进 plaintext（2026-12-03 一起修的）
+  mjs: 'javascript',
+  cjs: 'javascript',
+  mts: 'typescript',
+  cts: 'typescript',
   json: 'json',
   jsonc: 'json',
   kt: 'kotlin',
@@ -66,7 +71,8 @@ export const isMonacoFile = (filename: string): boolean => {
   return MONACO_EXTENSIONS.has(ext)
 }
 
-const languageOf = (filename: string): string => {
+/** 文件名 → Monaco 语言 id（技能编辑器与预览共用，保证同一文件两处高亮一致） */
+export const languageOf = (filename: string): string => {
   const ext = filename.split('.').pop()?.toLowerCase() ?? ''
   return LANGUAGE_BY_EXT[ext] ?? 'plaintext'
 }

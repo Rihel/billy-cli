@@ -35,7 +35,10 @@ import {
 } from 'lucide-react'
 import { useServerClient } from '@/lib/server-client'
 import { stripFrontmatter } from '@/lib/skill-markdown'
-import { CodeEditor } from '@/components/skills/code-editor'
+import { MonacoTextEditor } from '@/components/monaco-text-editor'
+import { languageOf } from '@/components/monaco-code-preview'
+import { AccountMenu, SectionSwitch } from '@/components/AppNav'
+import { ThemeToggle } from '@/components/ThemeToggle'
 import type { NotionEditorHandle } from '@/components/skills/notion-editor'
 
 /**
@@ -378,6 +381,14 @@ export function SkillEditor({ skillKey }: { skillKey: string }) {
           >
             保存
           </Button>
+          {/*
+            顶栏去掉后，这三样（顶层切换 / 主题 / 账号）得有地方去：
+            放在保存右边、用一条竖线与编辑动作隔开 —— 左边是"保存这个技能"，右边是"离开 / 换个身份"。
+          */}
+          <span aria-hidden className="mx-1 h-4 w-px bg-border" />
+          <SectionSwitch variant="bar" />
+          <ThemeToggle />
+          <AccountMenu className="max-w-40" />
         </div>
       </header>
 
@@ -410,8 +421,20 @@ export function SkillEditor({ skillKey }: { skillKey: string }) {
         </aside>
 
         {/* 正文画布 */}
-        <main className="relative min-w-0 flex-1 overflow-auto bg-card">
-          <div className="mx-auto flex w-full max-w-[860px] flex-col px-6 pb-52 pt-12 sm:px-10 sm:pt-16">
+        <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-card">
+          {/*
+            两种正文的宽度不同：
+            - Markdown 是"写文章"，按阅读宽度收在 860px 居中；
+            - 脚本 / 配置是"写代码"，缩在窄栏里两下就要横向滚动 —— 铺满整块画布（2026-12-03 反馈）。
+            铺满只能在代码分支做，所以两段各自包一层容器，而不是共用一个 wrapper。
+          */}
+          <div
+            className={
+              activeIsMarkdown
+                ? 'mx-auto flex w-full max-w-[860px] flex-col overflow-auto px-6 pb-52 pt-12 sm:px-10 sm:pt-16'
+                : 'flex min-h-0 flex-1 flex-col overflow-auto px-4 pt-4 pb-16 sm:px-6'
+            }
+          >
             {activePath === 'SKILL.md' ? (
               <>
                 <input
@@ -471,10 +494,13 @@ export function SkillEditor({ skillKey }: { skillKey: string }) {
                 />
               </div>
             ) : (
-              <CodeEditor
+              // 脚本 / 配置类文件走 Monaco（2026-12-03 统一）：与 JSON 编辑器同一个入口、同一套快捷键
+              <MonacoTextEditor
                 key={activePath}
-                filename={activePath}
-                initialContent={fileQuery.data?.content ?? ''}
+                fill
+                language={languageOf(activePath)}
+                value={codeDraft}
+                onSave={() => void saveAll()}
                 onChange={(content) => {
                   setCodeDraft(content)
                   setFileDirty(true)
