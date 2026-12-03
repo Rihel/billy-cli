@@ -67,7 +67,6 @@
 /main/ai/capabilities              能力服务（勾选外部服务 → 页面级「授权」）
 /main/ai/authorizations            ⤶ 旧入口，重定向到 /main/ai/capabilities
 /main/ai/skills/grants             ⤶ 旧入口，重定向到 /main/ai/skills
-/main/ai/audit                     审计与复盘（调用审计 + 用量）
 /main/ai/chat/[conversationId]     会话工作台（/main/ai/chat/new 为「新会话」保留段）
 /main/ai/skills/[skillKey]         沉浸式技能编辑器（画布布局）
 /s/[token]                         免授权分享页（独立 root layout）
@@ -91,11 +90,13 @@
 
 - **两棵带 `<html>` 的 root layout**：`(app)` 与 `(share)`（路由组不产生 URL 段）。
   `(app)/layout.tsx` 装 `Providers` 与主题引导脚本，`(app)/auth/layout.tsx` 是登录页两栏版式。
-- **三棵布局树共用全局顶栏**：管理台外壳 `main/layout.tsx`（`AppTopBar` + `SidebarProvider` + `AppSider` +
-  `AppHeader`）、会话页 `(app)/(standalone)/main/layout.tsx`、技能编辑器 `(app)/(canvas)/main/layout.tsx`。
-  三者都挂同一条 `AppTopBar`（顶层菜单只有「会话 / 管理」两项，判据在 `lib/sections.ts`），
-  并复用**同一份** `AdminAuthBoundary`（路由组不产生 URL 段，地址仍是 `/main/ai/chat/**`、
-  `/main/ai/skills/[skillKey]`）。
+- **三棵布局树，都不挂全局顶栏**（2026-12-03/04 依次去掉，`AppTopBar` 已删除）：
+  管理台外壳 `main/layout.tsx`（`SidebarProvider` + `AppSider` + `AppHeader`）、
+  会话页 `(app)/(standalone)/main/layout.tsx`（左栏自带导航）、
+  技能编辑器 `(app)/(canvas)/main/layout.tsx`（编辑器工具条自带导航）。
+  顶层分区只有「会话 / 管理」两项（判据在 `lib/sections.ts`），由侧栏顶部 / 会话左栏 / 技能工具条里的
+  `SectionSwitch` 呈现；三者复用**同一份** `AdminAuthBoundary`（路由组不产生 URL 段，
+  地址仍是 `/main/ai/chat/**`、`/main/ai/skills/[skillKey]`）。
 - 鉴权收在 `AdminAuthBoundary`（SSR 读 cookie 调 `admin.getMe()`，失败 `redirect()` 到登录页）：
   **它只 SSR 注入管理员身份**，布局里**不做业务数据 Query 预取** —— 业务数据一律客户端 TanStack Query。
   所有相关 layout 都标 `force-dynamic`（读 cookie）。

@@ -8,7 +8,8 @@
   （`system-ui` / `ui-monospace` + PingFang / 雅黑），`--font-display` 派生自 `--font-sans`；
   三个根 layout（admin `(app)`、admin `(share)`、web）**都不接 `next/font`**。
 - **为什么**：原先从 Google Fonts 下 Geist / Geist Mono / Space Grotesk —— 内网 / 离线构建与首屏
-  依赖外网；且会话页 12px 阶梯是按中文定的，Geist 字面比 PingFang 饱满，同一 px 西文显大一圈
+  依赖外网；且会话页字号阶梯（当时 12px 基准，2026-12-03 已抬回 14px）是按中文定的，
+  Geist 字面比 PingFang 饱满，同一 px 西文显大一圈
   （工具卡长命令最明显）。系统 UI 字体与中文天然同档。
 - **代价**：放弃品牌化西文字形；标题层次改由字号 / 字重承担。
 - **守卫**：`pnpm check:ui` ⑤ 拦 root layout 里的 `next/font/google`；

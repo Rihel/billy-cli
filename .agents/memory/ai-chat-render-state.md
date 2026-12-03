@@ -14,8 +14,10 @@
 - `data-sub-agent-delta`：**折叠进聚合正文**，不产生单元；
 - `data-tool-event`：有主并进工具卡，无主独立成卡（之后出现同 id 工具卡时渲染跳过）；
 - `data-plan` / `data-run-usage`：记到消息的 plan / usage，不占单元；
-- **子 agent 过程在主区顶部 tab 条**（2026-11-15 起）：`session-tabs.tsx` 的第一个 tab 是「主会话」，
-  其余每个子 run 一个；主会话 `keepMounted`（切走再回来，草稿 / 滚动位置都在），子 tab 只挂当前那个。
+- **子 agent 过程在主区顶部 tab 条**（2026-11-15 起）：`session-tabs.tsx` 常驻「主会话」+
+  **当前正在看的那个子助手**，其余子 run 收进右侧「子助手 N」下拉菜单（2026-12-03 改：平铺会挤满
+  整条并截断名字，菜单里带全名 / 状态 / 步数）；主会话 `keepMounted`（切走再回来，草稿 / 滚动位置都在），
+  子 tab 只挂当前那个。
   右栏已没有「子 agent」tab（只剩系统指令 / 技能 / 任务 / 文件），"开跑自动展开右栏"的 effect 已删。
   右栏的**取数作用域**跟这条 tab 条走（切到子 agent → 系统指令 / 技能 / 任务都换成它的），
   见 [ai-chat-right-panel](ai-chat-right-panel.md)。
@@ -82,7 +84,9 @@
   （子 agent / 命名 / 记忆抽取收尾才并账，实时值是下界，轮末会跳一下）。
   前端显示的是**会话累计**（用户口径，2026-11-14）：`data.ts` 的 `sessionUsageOf` 把每条助手消息上
   最新的用量块相加（历史的收尾块由 `history.ts` 重建、实时块每步一条）—— 消息列表本身就是账本，
-  不需要新接口；本轮明细只进悬停（`usageTooltip`）。"6 轮 1 步"那种"轮是序号、步是本轮次数"的读法
+  不需要新接口；轮 / 步 / 未缓存输入 / 缓存读取 / 输出 / 本轮明细都收进**点击气泡**
+  （2026-12-03 改形态：`usage-line.tsx` 的 Popover，取值在 `format.ts` 的 `usageSummarySegments` /
+  `usageBreakdownRows` / `usageTurnLine` / `usageCurrentLine`）。"6 轮 1 步"那种"轮是序号、步是本轮次数"的读法
   会被当成"步数没累加"（被用户指出过）。
 
 ## 依据

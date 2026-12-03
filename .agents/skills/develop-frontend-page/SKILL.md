@@ -183,15 +183,19 @@ pnpm check:ui    # 守卫四条：组件导出 / 前端包 typecheck 脚本 / �
 ## 菜单与路由
 
 - admin 的**顶层只有两个分区**：会话（`/main/ai/chat/**`）与管理（其余 `/main/**`）。判据是纯函数
-  `apps/admin/src/lib/sections.ts`（`sectionOf` / `isChatPath`），由全局顶栏
-  `components/AppTopBar.tsx` 消费 —— **新页面一律落在「管理」里**，不需要动顶层菜单；
+  `apps/admin/src/lib/sections.ts`（`sectionOf` / `isChatPath`），由
+  `components/AppNav.tsx` 的切换组件消费（顶栏 `AppTopBar` 与会话左栏各组合一次，同一份实现）——
+  **新页面一律落在「管理」里**，不需要动顶层菜单；
   真要新增顶层分区，改 `APP_SECTIONS` + `lib/sections.ts`，并同步 `test/app-sections.test.ts`。
 - admin：新页面放 `apps/admin/src/app/(app)/main/xxx/page.tsx`，并在 `AppMenu.tsx` 的 items 加菜单项。
   **例外（全窗口工作台类页面）**：需要脱离管理台外壳（无左侧菜单 / 无分区页头）、又不想改 URL 时，
   放到路由组下并自带 layout —— 见 `apps/admin/src/app/(app)/(standalone)/main/layout.tsx`（AI 会话页就是这么做的：
   路由组不产生 URL 段，地址仍是 `/main/ai/chat/...`）；**鉴权必须复用 `components/AdminAuthBoundary.tsx`**，
-  并自己导出 `dynamic = 'force-dynamic'`。这类布局**必须挂共享顶栏 `AppTopBar`**
-  （否则走进去就再也切不出去），并自己给一个"回列表"的入口。
+  并自己导出 `dynamic = 'force-dynamic'`。这类布局**必须让顶层导航常驻**，否则走进去就再也切不出去：
+  2026-12-03 晚起**只有技能画布挂顶栏**（`AppTopBar` —— 它是整窗编辑器、没有侧栏）；
+  管理台把品牌 / 「AI 会话」入口 / 账号收进 `AppSider`，AI 会话页把「返回管理台」箭头 + 品牌 + 账号
+  放进左侧会话栏（收起收到 0 后图标挪到会话标题左边，手机上放进「会话列表」抽屉）。
+  新做全窗口页面前先定"导航落点在哪一栏"，并自己给一个"回列表"的入口。
 - 三条壳的区别（顶栏 / 侧栏 / 页头谁有谁没有）见 `docs/design/admin-design-language.md` §9。
 - **两个前端的根 layout 统一动态渲染**：`apps/web/src/app/layout.tsx` 与 `apps/admin/src/app/layout.tsx`
   都标了 `export const dynamic = 'force-dynamic'`（每次请求 SSR，不做整站静态预渲染）——新页面不要依赖

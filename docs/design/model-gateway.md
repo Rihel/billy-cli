@@ -474,6 +474,11 @@ runtime → main 是 **Redis pub/sub 定向频道**（`agent:stream:client:<clie
 上游 429 → 冷却（指数退避，默认 30s 起）
 上游 401/403 → 冷却 + 可疑计数；连续 N 次 → status=disabled（人工恢复）
 首字节前失败 → 换下一个 key（≤2 次）
+
+**同步模型 / 连通性测试用同一套 key 来源**（`ProviderKeyService.peek`，2026-12-03 用户裁决 A）：
+池里有 active 且未冷却的 key 就按权重取第一把，**池空才回落到 `ai_providers.api_key`**。
+与运行时的区别只有一点——`peek` **不占 rpm、不看额度**（人工低频动作不该吃掉线上配额）。
+不这样统一的话，会出现"运行时在轮换新 key、同步却还在用旧 key → 401"的割裂。
 ```
 
 ### 7.2 入站配额

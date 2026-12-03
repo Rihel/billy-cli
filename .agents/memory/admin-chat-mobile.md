@@ -24,8 +24,9 @@
    工作区「+」/删除）在手机上不可达 —— 常显，或走 `persistent` 分支。
 3. **手机没有 ⌘/Ctrl**：placeholder 里的「⌘/Ctrl + Enter 发送」是错提示，且
    `field-sizing-content` 的 textarea 不给 placeholder 留高（90 字被裁半句）→ 按 `isMobile` 换短文案。
-4. **字号基准被压缩过**：`chat-type-scale` 把 `--text-sm` 压到 12px（`text-xs`=11px），
-   `text-[10px]` 这类绝对字号在手机上要抬到 11/12px（`lg:` 还原桌面密度）。
+4. **字号基准**：`chat-type-scale` 定的是 **14px 基准**（2026-12-03 从 12px 抬回，
+   `--text-sm`=14 / `text-xs`=12）。`text-[10px]` 这类绝对字号不随基准变，手机上要抬到 11/12px
+   （`lg:` 还原桌面密度）。
 5. **文件树缩进走 CSS 变量** `--tree-step`（base 14 / `lg:` 20px）：虚拟行不重渲染；
    **行高不动**，Virtuoso 实测行高与断点无关。
 6. **触屏热区**：`icon-sm`（28px）级的右栏 / 发送 / 复制 / 下载键手机抬到 32px
@@ -39,7 +40,7 @@
 
 - 外壳没有 `viewport` 导出：既无 `viewport-fit=cover`（安全区恒 0，别加 `env()` 死代码），
   也无 `interactive-widget=resizes-content`（Chrome Android 键盘不压缩布局）。
-- `TabsList` 32px 的触控高度、12px 的字号基准：属组件库 / 全局排版决策，没在页面里硬覆盖。
+- `TabsList` 32px 的触控高度、14px 的字号基准：属组件库 / 全局排版决策，没在页面里硬覆盖。
 
 ## 依据
 
