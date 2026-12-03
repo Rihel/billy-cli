@@ -75,6 +75,7 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-paper: var(--paper);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
   --color-surface-1: var(--surface-1);
@@ -103,30 +104,40 @@
 :root {
   /* ============ ① 原始层：真正独立的决策 ============ */
   /* 面：内容区 / 卡片
-       中性色一律带一丝冷色相（chroma 0.004~0.008 / hue 265），纯 0 彩度的灰在不同屏幕上
-       都显得发闷、发脏；这点彩度看不出来，但白不再惨白、灰不再像雾。 */
-  --background: oklch(0.962 0.006 265);
+       中性色一律带**冷调**（hue 258，chroma 0.008~0.026）。2026-12-03 用户反馈
+       「现在的灰色看着太素」——原先是 hue 265 / chroma 0.004~0.008，肉眼就是灰；
+       现在把彩度提到能看出「冷蓝」的程度，并把四档面层的跨度从 1.5% 拉到 3%，
+       白卡因此明显浮在底色上。纯 0 彩度的灰在同一块屏上仍然发闷，这条结论不变。 */
+  --background: oklch(0.955 0.02 258);
   --card: oklch(1 0 0);
-  /* 微色阶：同一中性色相上 1.5%~2% 的明度差，用面层明度表达层级，不靠描边。
+  /* 会话工作台的"纸"：与 `surface-*` **同一个冷色相**（hue 258），只把明度压到比纯白低一档。
+       为什么不带暖调（2026-12-03 第一版是 hue 85 的米黄）：整页基调是冷色，第二种色相
+       大面积一撞就是视觉疲劳 —— 分层只能靠**同一色相的明度差**。只给会话页用（`bg-paper`），
+       管理台的卡片仍是纯白 --card：纸比卡片暗 ~1.8%，白卡从纸上浮起来。 */
+  --paper: oklch(0.98 0.012 258);
+  /* 微色阶：同一中性色相上 3%~5% 的明度差（2026-12-03 从 1.5% 拉开），用面层明度表达层级。
        surface-1 最接近卡片面（近白），surface-4 最靠近内容；深色模式反向逐级提亮。
-       页面底（--background 0.962）比 surface-1 深，卡片自带抬升感。 */
-  --surface-1: oklch(0.988 0.004 265);
-  --surface-2: oklch(0.972 0.005 265);
-  --surface-3: oklch(0.952 0.006 265);
-  --surface-4: oklch(0.928 0.008 265);
+       页面底（--background 0.955）比 surface-1 深，卡片自带抬升感。 */
+  --surface-1: oklch(0.99 0.008 258);
+  --surface-2: oklch(0.966 0.014 258);
+  --surface-3: oklch(0.941 0.018 258);
+  --surface-4: oklch(0.905 0.024 258);
   /* 前景主色（正文） */
-  --foreground: oklch(0.17 0.012 265);
+  --foreground: oklch(0.17 0.015 258);
   /* 主色（主按钮）：近黑，刻意避开 antd 蓝实心按钮指纹 */
-  --primary: oklch(0.21 0.012 265);
+  --primary: oklch(0.21 0.015 258);
   /* 次级面 / 静默面 / hover 激活面 */
-  --secondary: oklch(0.965 0.006 265);
-  --muted-foreground: oklch(0.5 0.014 265);
-  --accent: oklch(0.955 0.008 265);
-  /* 描边 */
-  --border: oklch(0.9 0.008 265);
-  /* 品牌点缀：**品牌色本身**（低密度，靛紫，非 antd 蓝）。焦点环与图表首色都由它派生，
-       侧栏激活项、链接与图标底也走 bg-brand / text-brand */
-  --brand: oklch(0.55 0.21 280);
+  --secondary: oklch(0.96 0.016 258);
+  --muted-foreground: oklch(0.5 0.02 258);
+  --accent: oklch(0.95 0.02 258);
+  /* 描边：面层差拉大之后原来的 0.9 会和 surface-4（0.905）糊在一起，压到 0.87 */
+  --border: oklch(0.87 0.026 258);
+  /* 品牌点缀：**品牌色本身**（低密度，青，非 antd 蓝）。焦点环与图表首色都由它派生，
+       侧栏激活项、链接与图标底也走 bg-brand / text-brand。
+       2026-12-03：用户不喜欢紫色，从靛紫 280 换成青 195。取值受两条约束 ——
+       ① 与语义色留出角距（成功 165 / 警告 49 / 错误 27 / 信息 242），195 与最近的 165 差 30°；
+       ② 对比度：`text-brand` 在纸面 5.81、在侧栏激活淡底 4.63（AA）、白字压品牌底 6.12。 */
+  --brand: oklch(0.47 0.115 195);
   /* 语义色：浅色取调色板 700 档，保证作文字色时达 WCAG AA */
   --destructive: oklch(0.577 0.245 27.325);
   --success: oklch(0.508 0.118 165.612);
@@ -151,9 +162,10 @@
   --warning-foreground: var(--card);
   --info-foreground: var(--card);
 
-  /* 图表：首色跟随品牌点缀，其余取可区分的低饱和色相（靛紫 → 青 → 琥珀 → 品红 → 石板灰） */
+  /* 图表：首色跟随品牌点缀，其余取可区分的低饱和色相（青 → 蓝 → 琥珀 → 品红 → 石板灰）。
+     第二色原先是青 200，品牌换成青 195 之后两档撞色，挪到蓝 250 */
   --chart-1: var(--brand);
-  --chart-2: oklch(0.68 0.118 200);
+  --chart-2: oklch(0.62 0.13 250);
   --chart-3: oklch(0.76 0.145 72);
   --chart-4: oklch(0.62 0.16 335);
   --chart-5: oklch(0.55 0.02 265);
@@ -189,21 +201,24 @@
 
 .dark {
   /* ============ ① 原始层（深色取值）============ */
-  --background: oklch(0.16 0.008 265);
-  --card: oklch(0.205 0.008 265);
-  /* 深色模式下越靠内容越亮：0.175 → 0.235 */
-  --surface-1: oklch(0.175 0.008 265);
-  --surface-2: oklch(0.195 0.009 265);
-  --surface-3: oklch(0.215 0.01 265);
-  --surface-4: oklch(0.235 0.01 265);
-  --foreground: oklch(0.985 0.002 265);
+  --background: oklch(0.15 0.016 258);
+  /* 深色下**卡片比纸更亮**：提升感只能靠"更亮"表达，不能反转成"更暗"（2026-12-03 修：
+     旧值 card 0.205 < paper 0.215，纸上的工具卡是往下沉的） */
+  --card: oklch(0.225 0.014 258);
+  --paper: oklch(0.205 0.014 258);
+  /* 深色模式下越靠内容越亮：0.168 → 0.232；surface-3 是导轨，比纸沉一档 */
+  --surface-1: oklch(0.168 0.012 258);
+  --surface-2: oklch(0.182 0.014 258);
+  --surface-3: oklch(0.19 0.016 258);
+  --surface-4: oklch(0.232 0.018 258);
+  --foreground: oklch(0.985 0.004 258);
   /* 主按钮：反白（Vercel 式） */
-  --primary: oklch(0.922 0.004 265);
-  --secondary: oklch(0.269 0.01 265);
-  --muted-foreground: oklch(0.708 0.012 265);
+  --primary: oklch(0.922 0.004 258);
+  --secondary: oklch(0.255 0.016 258);
+  --muted-foreground: oklch(0.708 0.016 258);
   --accent: var(--secondary);
   --border: oklch(1 0 0 / 10%);
-  --brand: oklch(0.673 0.182 277);
+  --brand: oklch(0.72 0.11 195);
   /* 语义色：深色取调色板 400 档（亮色文字配深底） */
   --destructive: oklch(0.704 0.191 22.216);
   --success: oklch(0.765 0.177 163.223);
@@ -227,7 +242,7 @@
   --info-foreground: var(--background);
 
   --chart-1: var(--brand);
-  --chart-2: oklch(0.78 0.11 200);
+  --chart-2: oklch(0.74 0.1 250);
   --chart-3: oklch(0.83 0.13 78);
   --chart-4: oklch(0.74 0.14 335);
   --chart-5: oklch(0.72 0.02 265);
@@ -339,6 +354,38 @@
   * {
     scrollbar-color: transparent transparent;
   }
+}
+
+/* ===== 横向滚动容器的边缘阴影提示（表格 / 宽内容）=====
+ * 用在宽表格外层的 `overflow-x-auto` 容器上：右边还有内容时右边缘浮一层浅阴影，滚到最右自动消失，
+ * 左边同理。实现是「local 覆盖 + scroll 阴影」双层背景（零 JS，流式渲染表格时也不必观察尺寸）：
+ * - 两片纸色渐变用 `local`（跟着内容滚）：停在起点 / 终点时正好盖住对应侧的阴影；
+ * - 两片径向阴影用 `scroll`（钉在容器边缘）：内容一滚走就露出来。
+ * 容器必须有底色 —— 纸色取 `--scroll-hint-bg`（默认卡片白；会话页的柔白纸把它一起换掉）。 */
+.scroll-x-hint {
+  /* ⚠️ 它会**画一层不透明底色**（边缘阴影要靠它盖住）。所以：
+     - 放在卡片（`bg-card`）上不用管，默认值就是 card；
+     - 放在别的面上时，**宿主必须把 `--scroll-hint-bg` 设成自己那层的颜色**
+       （`[--scroll-hint-bg:var(--surface-2)]` 这类写法），否则表格 / 代码块会露出一块白。
+       现有宿主：`.chat-paper`（paper）、右栏「系统指令」与上下文卡、预览弹窗、审计时间线。 */
+  background-color: var(--scroll-hint-bg, var(--card));
+  background-image:
+    linear-gradient(to right, var(--scroll-hint-bg, var(--card)) 30%, transparent),
+    linear-gradient(to left, var(--scroll-hint-bg, var(--card)) 30%, transparent),
+    radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 0.14), transparent),
+    radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.14), transparent);
+  background-position:
+    left center,
+    right center,
+    left center,
+    right center;
+  background-size:
+    40px 100%,
+    40px 100%,
+    14px 100%,
+    14px 100%;
+  background-repeat: no-repeat;
+  background-attachment: local, local, scroll, scroll;
 }
 
 /* ===== Markdown 文档渲染（组件：packages/ui/src/components/markdown.tsx）=====

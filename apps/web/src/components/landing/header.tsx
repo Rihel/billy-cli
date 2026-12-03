@@ -56,7 +56,7 @@ export function Header({ user, authEnabled }: HeaderProps) {
           className="group flex items-center gap-2.5"
           aria-label={`${AppName} 首页`}
         >
-          <span className="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-brand to-violet-600 text-white shadow-md shadow-brand/25 transition-transform group-hover:scale-105">
+          <span className="flex size-8 items-center justify-center rounded-lg bg-brand text-white shadow-md shadow-brand/25 transition-transform group-hover:scale-105">
             <TerminalSquare className="size-4.5" strokeWidth={2.2} />
           </span>
           <span className="font-heading text-[15px] font-semibold tracking-tight text-foreground">
