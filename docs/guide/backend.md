@@ -787,7 +787,7 @@ export class UserModule {}
 | `POST /agent/conversation/rename` | 会话重命名（记一条时间线事件） | 用户 / 管理员 |
 | `POST /agent/conversation/file-access` | 切换会话文件权限（只读 / 可写） | 用户 / 管理员 |
 | `POST /agent/conversation/remove` | 软删会话（唯一的删除入口） | 用户 / 管理员 |
-| `POST /agent/run/list` | 运行列表（含子 agent，审计与复盘） | 用户 / 管理员 |
+| `POST /agent/run/list` | 运行列表（含子 agent，会话页重建历史 / 子助手过程） | 用户 / 管理员 |
 | `POST /agent/run/detail` | 运行详情（输入快照 / 上游错误 / 子 agent） | 用户 / 管理员 |
 | `POST /agent/timeline/list` | 会话时间线查询 | 用户 / 管理员 |
 | `POST /agent/usage/summary` | 用量汇总（按模型 / 按 agent） | 管理员 |

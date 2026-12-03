@@ -109,7 +109,8 @@ agent 声明里 `skills: ['*']` 在**每次运行**现算，所以新建 / 停�
   **渲染后的系统指令快照**，不带则回静态定义；`source` 字段标明来源，未知 agentKey 抛 3303 不回落）；
   侧栏行操作（改名 / 删除）要放在 `<Link>` 的**兄弟节点**上。
 - 前端页面：web `apps/web/src/app/ai/chat`（useChat + ai-elements，渲染每个 part），
-  审计页 admin `apps/admin/src/app/main/ai/audit`（会话 → 运行树 → 时间线 + 输入快照）。
+  会话页 admin `apps/admin/src/app/(app)/(standalone)/main/ai/chat`（会话 → 运行树 → 时间线；
+  原 `ai/audit` 页 2026-12-03 下线，审计要按「认定 × 程序」重做成领域模块）。
 
 ## 8. 首轮运行环境注入（操作系统 + 当前时间）
 

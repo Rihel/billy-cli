@@ -933,7 +933,6 @@ export class AdminSeedService implements OnApplicationBootstrap {
 | AI · 能力服务 | `/main/ai/capabilities` | 可见 | 可见 |
 | AI · 服务授权 | `/main/ai/authorizations` | 可见 | 可见 |
 | AI · 凭据管理（新增） | `/main/ai/credentials` | 可见 | 可见 |
-| AI · 审计与复盘 | `/main/ai/audit` | 可见 | 可见 |
 | AI · AI 市场（新增） | `/main/ai/market` | 可见 | 可见 |
 | 运维监控 · 实时告警 / 规则 / 记录 / 指标 / 状态 | `/main/monitor/*` | 可见 | 可见 |
 | 系统设置 · 用户管理 | `/main/system/users` | 可见（脱敏） | 可见（全量） |

@@ -11,7 +11,6 @@ import {
   CpuIcon,
   FolderOpenIcon,
   GaugeIcon,
-  HistoryIcon,
   KeyRoundIcon,
   LockIcon,
   LayoutDashboardIcon,
@@ -67,7 +66,6 @@ export const MENU_ITEMS: MenuItem[] = [
       { label: '工作区', key: '/main/ai/workspaces', icon: LayersIcon },
       { label: '凭据管理', key: '/main/ai/credentials', icon: LockIcon },
       { label: '能力服务', key: '/main/ai/capabilities', icon: BlocksIcon },
-      { label: '审计与复盘', key: '/main/ai/audit', icon: HistoryIcon },
     ],
   },
   // 运维监控：独立于用户体系开关（监控告警为运维能力，始终可见）

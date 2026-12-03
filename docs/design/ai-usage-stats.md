@@ -224,8 +224,9 @@ SDK 侧是**平铺**的 `client.agent.usageSummary()` / `client.agent.usageRollu
 - **dashboard（`/main/dashboard`）的「AI 用量」区**：4 张指标卡（近 N 天对话 / tokens / 成功率 /
   平均首字延迟，可切 7 / 30 天）+ 每日 token 柱状图 + 「按模型」「按 Agent」两张占比表；
   数据全部来自 `usage/summary`。
-- **`/main/ai/audit`（AI 会话审计）**：会话级列表（会话 / Agent / 状态 / 轮数 / 累计 token /
-  最后活动），点开看每个 run 的状态、时延与 token；它读的是 `runs` / `timelines`，**不是日表**。
+- **`/main/ai/audit`（AI 会话审计）已下线（2026-12-03）**：它只有"会话 + 运行 + 时间线"的证据浏览，
+  没有审计方法与审计结果，与会话页重复。审计要按「认定 × 程序」重做成领域模块（方法清单 + 发现项台账 +
+  覆盖缺口），设计稿待补；后端 `agent.run.list/detail`、`agent.timeline.list` 仍保留（会话页的子助手 tab 在用）。
 - **没做的**：每日用量明细表、按工具 Top-N、维度下钻趋势、告警阈值线。
 - 告警规则不单独做表单：四条内置规则走监控规则页的**通用指标规则表单**（§6.3）。
 

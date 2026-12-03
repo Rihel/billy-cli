@@ -19,7 +19,7 @@
 - **workspace-service（9995，内网）**：工作区执行面，登记服务 `workspace`（8 个能力）——`bash` 与工作区文件。
 
 后台的 AI 管理面（模型管理 / 网关用量 / 上游 Key / 技能库 / AI 市场 / 记忆 / 文件管理 / 工作区 / 凭据管理 /
-能力服务 / 审计与复盘）+ **会话工作台** + **技能编辑器**（画布）；授权不单独占页：服务授权在「能力服务」里勾选
+能力服务）+ **会话工作台** + **技能编辑器**（画布）；授权不单独占页：服务授权在「能力服务」里勾选
 外部服务后点「授权」，技能授权在「技能库」里勾选后点「授权」。旧入口 `/main/ai/tools`、`/main/ai/authorizations`
 与 `/main/ai/skills/grants` 都保留重定向；`/main/ai/chat` 只是跳到新会话地址。
 
@@ -40,7 +40,7 @@ GET  /agent/run/:runId/stream   重连指定运行
 GET  /agent/run/:runId/snapshot 指定运行快照
 POST /agent/queue/list|update|remove  用户的排队项（只读 / 改 / 删 queued）
 POST /agent/conversation/*      会话增删改查（含 file-access 切换文件权限；main 直接读写库）
-POST /agent/run/list|detail     运行列表 / 详情（审计与复盘；main 读库）
+POST /agent/run/list|detail     运行列表 / 详情（会话页重建历史；main 读库）
 POST /agent/timeline/list       会话时间线（main 读库）
 POST /agent/file/*              会话工作区文件 / 预览 / 后台跨会话列表与统计（main）
 GET  /agent/file/workspace-content  按 cookie 读工作区文件（Range / 下载；main）
@@ -134,7 +134,6 @@ POST /ai-skill/* · /ai-memory/* · /ai-workspace/*  技能库 / 长期记忆 / 
   旧「工具配置」入口已并入）
 - 外部服务登记 / MCP →「AI → 能力服务」；服务级授权 → 在同一页勾选外部服务后点「授权」（选管理员）
 - 技能 →「AI → 技能库」；长期记忆 →「AI → 记忆」；文件 →「AI → 文件管理」；工作区 →「AI → 工作区」
-- 调用回放与审计 →「AI → 审计与复盘」
 
 设计细节与取舍见 [`docs/design/ai-agent.md`](../design/ai-agent.md)、
 [`docs/design/ai-agent-tool-engine.md`](../design/ai-agent-tool-engine.md)、
