@@ -56,7 +56,17 @@ const AiMemoryFields = z.object({
   metadata: z.record(z.string(), z.unknown()).nullable().optional(),
 })
 
-export const AiMemorySchema = z.intersection(BaseModelSchema, AiMemoryFields)
+export const AiMemorySchema = z.intersection(
+  BaseModelSchema,
+  AiMemoryFields.extend({
+    /**
+     * 归属用户的**展示名**（后台列表 join 出来的，只在读接口出现）。
+     * 归属本身是逻辑引用（无外键），id 又是 20 位随机串，页面上直接铺 id 读不出人；
+     * 名称允许为空（用户被删 / 查不到时前端显示「未知用户」）。
+     */
+    ownerName: z.string().nullable().optional(),
+  }),
+)
 export type AiMemoryModel = z.infer<typeof AiMemorySchema>
 
 /** 后台列表（分页 + 归属 / 类型 / 来源 / 启停 / 关键字筛选） */

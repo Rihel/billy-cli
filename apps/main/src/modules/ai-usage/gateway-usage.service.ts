@@ -1,5 +1,10 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common'
-import { AiModelEntity, AiProviderEntity, ModelGatewayUsageEntity } from '@repo/db'
+import {
+  AiModelEntity,
+  AiProviderEntity,
+  ConversationEntity,
+  ModelGatewayUsageEntity,
+} from '@repo/db'
 import { Db } from '@repo/kits'
 import type {
   GatewayUsageDimensionModel,
@@ -67,6 +72,17 @@ export class GatewayUsageService {
         ? this.db.getRepository(AiModelEntity).find({ where: { id: In(modelIds) } })
         : [],
     ])
+    // 会话标题：列表页要显示"这是哪次会话"，而不是 20 位随机串（2026-12-03 用户口径）
+    const conversationIds = [
+      ...new Set(rows.map((row) => row.conversationId).filter(Boolean)),
+    ] as string[]
+    const conversations = conversationIds.length
+      ? await this.db
+          .getRepository(ConversationEntity)
+          .find({ where: { id: In(conversationIds) }, select: { id: true, title: true } })
+      : []
+    const conversationTitles = new Map(conversations.map((row) => [row.id, row.title]))
+
     const providerNames = new Map(providers.map((row) => [row.id, row.name]))
     const modelNames = new Map(models.map((row) => [row.id, row.displayName]))
     const modelKeys = new Map(models.map((row) => [row.id, row.modelKey]))
@@ -104,6 +120,9 @@ export class GatewayUsageService {
         durationMs: row.durationMs,
         usageMissing: row.usageMissing,
         createdAt: row.createdAt,
+        conversationTitle: row.conversationId
+          ? (conversationTitles.get(row.conversationId) ?? null)
+          : null,
       })),
       total,
       page: input.page,
@@ -275,6 +294,17 @@ export class GatewayUsageService {
       [params.start, params.end],
     )
 
+    const reconcileConversationIds = [
+      ...new Set(rows.map((row) => row.conversation_id).filter(Boolean)),
+    ] as string[]
+    const reconcileConversations = reconcileConversationIds.length
+      ? await this.db.getRepository(ConversationEntity).find({
+          where: { id: In(reconcileConversationIds) },
+          select: { id: true, title: true },
+        })
+      : []
+    const reconcileTitles = new Map(reconcileConversations.map((row) => [row.id, row.title]))
+
     const items: GatewayUsageReconcileItemModel[] = rows.map((row) => {
       const gatewayTotal = num(row.gateway_tokens)
       const runTotal = row.run_tokens === null ? null : num(row.run_tokens)
@@ -287,6 +317,9 @@ export class GatewayUsageService {
         delta: runTotal === null ? null : gatewayTotal - runTotal,
         runStatus: row.run_status,
         runCreatedAt: row.run_created_at ?? undefined,
+        conversationTitle: row.conversation_id
+          ? (reconcileTitles.get(row.conversation_id) ?? null)
+          : null,
       }
     })
 

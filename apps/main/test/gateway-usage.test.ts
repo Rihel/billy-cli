@@ -1,7 +1,12 @@
 import 'dotenv/config'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Db, type AppLogger } from '@repo/kits'
-import { AiModelEntity, AiProviderEntity, ModelGatewayUsageEntity } from '@repo/db'
+import {
+  AiModelEntity,
+  AiProviderEntity,
+  ConversationEntity,
+  ModelGatewayUsageEntity,
+} from '@repo/db'
 import { GatewayUsageService } from '../src/modules/ai-usage/gateway-usage.service.js'
 
 const silentLogger = {
@@ -24,7 +29,8 @@ beforeAll(async () => {
     {
       url: process.env.DB_URL!,
       sync: false,
-      entities: [ModelGatewayUsageEntity, AiProviderEntity, AiModelEntity],
+      // ConversationEntity 只用来回表会话标题（页面不显示会话 id）
+      entities: [ModelGatewayUsageEntity, AiProviderEntity, AiModelEntity, ConversationEntity],
     } as never,
     silentLogger,
   )
@@ -40,6 +46,9 @@ afterAll(async () => {
   await db.dataSource.query('DELETE FROM model_gateway_usage WHERE request_id LIKE $1', [
     `${REQUEST_PREFIX}%`,
   ])
+  await db.dataSource
+    .query("DELETE FROM agent_conversations WHERE id = 'conv-1'")
+    .catch(() => undefined)
   await db.close()
 })
 
@@ -74,10 +83,21 @@ describe('GatewayUsageService', () => {
       }),
     ])
 
+    // 会话标题要按 conversationId 回表 join 出来（页面不显示会话 id，只显示标题）。
+    // 用原生 SQL 而不是实体 save：实体上还有一堆非空列（last_active_at / 轮数…），
+    // 这里只关心 id + title，不想为了造一条 fixture 去补全整行。
+    await db.dataSource.query(
+      `INSERT INTO conversations (id, user_id, agent_key, title, last_active_at, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, now(), now(), now())
+       ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title`,
+      ['conv-1', 'test-user', 'assistant', '测试会话'],
+    )
+
     const list = await service.list({ page: 1, size: 10, from: today, to: today })
     expect(list.total).toBeGreaterThanOrEqual(2)
     const ours = list.items.filter((item) => item.requestId.startsWith(REQUEST_PREFIX))
     expect(ours).toHaveLength(2)
+    expect(ours[0].conversationTitle).toBe('测试会话')
     expect(ours.some((item) => item.status === 'error')).toBe(true)
 
     const summary = await service.summary({ from: today, to: today })

@@ -52,6 +52,7 @@ import { AgentRunQueueController } from './agent/agent-run-queue.controller.js'
 import { AgentRunQueueService } from './agent/agent-run-queue.service.js'
 import { AgentSseController } from './agent/agent-sse.controller.js'
 import { MemoryController } from './modules/ai-admin/memory.controller.js'
+import { MemoryOwnerService } from './modules/ai-admin/memory-owner.service.js'
 import { MemoryRepository, MemoryService } from '@repo/ai-data'
 import { MonitorEngine } from '@repo/monitor'
 import { MonitorModule } from './modules/monitor/index.js'
@@ -202,6 +203,7 @@ import { UserModule } from './modules/user/index.js'
     AgentRuntimeGateway,
     MemoryRepository,
     MemoryService,
+    MemoryOwnerService,
     // 技术错误告警钩子：把 MonitorEngine 适配为 common 层 token（避免 HTTP 边界层反向依赖业务模块）
     {
       provide: ERROR_ALERT_HOOK,

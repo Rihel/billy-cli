@@ -1,5 +1,6 @@
 export * from './dict.utils'
 export * from './base.utils'
+export * from './format.utils'
 export * from './async.utils'
 export * from './complex.utils'
 export * from './is.utils'

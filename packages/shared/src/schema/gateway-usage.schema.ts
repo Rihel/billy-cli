@@ -43,6 +43,11 @@ export const GatewayUsageItemSchema = z.object({
   durationMs: z.number().int().nullable(),
   usageMissing: z.boolean(),
   createdAt: dateField,
+  /**
+   * 会话标题（**展示用**，后台按 `conversationId` 批量回表 join 出来的，允许为空）。
+   * 页面上不再铺 `runId` / `conversationId` 这类主键：20 位随机串既读不出内容又占宽度。
+   */
+  conversationTitle: z.string().nullable().optional(),
 })
 export type GatewayUsageItemModel = z.infer<typeof GatewayUsageItemSchema>
 
@@ -131,6 +136,8 @@ export const GatewayUsageReconcileItemSchema = z.object({
   delta: z.number().nullable(),
   runStatus: z.string().nullable(),
   runCreatedAt: dateField,
+  /** 会话标题（展示用，按 conversationId 回表 join，允许为空） */
+  conversationTitle: z.string().nullable().optional(),
 })
 export type GatewayUsageReconcileItemModel = z.infer<typeof GatewayUsageReconcileItemSchema>
 

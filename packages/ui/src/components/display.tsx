@@ -2,7 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import { formatTime, formatTimeInTimezone, isAvailableData } from '@repo/shared'
+import {
+  exactTime,
+  formatTime,
+  formatTimeInTimezone,
+  isAvailableData,
+  relativeTime,
+} from '@repo/shared'
 import type { ConfigType } from '@repo/shared'
 import { copy } from '@repo/shared/browser'
 
@@ -64,6 +70,8 @@ export function EmptyValue({ value, children, emptyText = '-' }: EmptyValueProps
 export type DateValueProps = {
   value?: ConfigType | null
   format?: string
+  /** 相对说法（「3 天前」），悬停看精确值 */
+  relative?: boolean
   emptyText?: ReactNode
 }
 
@@ -71,9 +79,22 @@ export type DateValueProps = {
 export function DateValue({
   value,
   format = 'YYYY-MM-DD HH:mm:ss',
+  /**
+   * 时间用**相对说法**（「3 天前」）并悬停显示精确值。
+   * 列表里"2026-11-22 22:48:54"没人会去算，相对时间回答的是"新不新"；
+   * 审计类需要精确值的页面不要开它。
+   */
+  relative = false,
   emptyText = '-',
 }: DateValueProps) {
   if (value === null || value === undefined || value === '') return emptyText
+  if (relative) {
+    return (
+      <span title={exactTime(value)} className="cursor-default">
+        {relativeTime(value)}
+      </span>
+    )
+  }
   return formatTime(value, format) as ReactNode
 }
 
@@ -162,6 +183,8 @@ export type DisplayValueProps = {
   type?: 'text' | 'date' | 'dict' | 'link' | 'image'
   emptyText?: ReactNode
   format?: string
+  /** `type="date"` 时用相对说法（「3 天前」），悬停看精确值 */
+  relative?: boolean
   timezone?: string
   dict?: DictLike
   language?: string
@@ -191,6 +214,7 @@ export function DisplayValue({
   tag = false,
   ellipsis = false,
   ellipsisLine = 1,
+  relative,
   tooltip = false,
   copyable = false,
   linkText,
@@ -245,9 +269,11 @@ export function DisplayValue({
 
   const actualValue =
     type === 'date'
-      ? timezone
-        ? formatTimeInTimezone(value as ConfigType, timezone, format)
-        : formatTime(value as ConfigType, format)
+      ? relative
+        ? relativeTime(value as ConfigType)
+        : timezone
+          ? formatTimeInTimezone(value as ConfigType, timezone, format)
+          : formatTime(value as ConfigType, format)
       : (value as ReactNode)
   const content = ellipsis ? (
     <EllipsisText lines={ellipsisLine} tooltip={tooltip} className={className}>
