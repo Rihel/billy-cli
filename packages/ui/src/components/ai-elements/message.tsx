@@ -356,7 +356,8 @@ const streamdownComponents = {
    *   才会折行，且折在一个可读的宽度里；再宽就让整个表横向滚动。
    */
   table: ({ children }: { children?: ReactNode }) => (
-    <div className="my-3 w-full overflow-x-auto">
+    // `scroll-x-hint`：横向溢出时左右边缘浮一层浅阴影（能滚才出现），见 globals.css
+    <div className="scroll-x-hint my-3 w-full overflow-x-auto">
       <table className="w-max min-w-full table-auto border-collapse text-sm">{children}</table>
     </div>
   ),

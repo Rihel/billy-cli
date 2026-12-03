@@ -291,7 +291,7 @@ export function QuestionCard({
   }
 
   return (
-    <div className="w-full rounded-lg bg-surface-1 p-3 text-sm">
+    <div className="w-full rounded-lg border border-border/60 bg-surface-1 p-3 text-sm">
       {/*
         手机上题数一多，右侧进度点会跟标题抢同一行，把「共 N 个问题，逐题回答」挤成竖排；
         窄屏允许换行、进度点整体折到第二行（`ml-auto` 让它仍靠右），桌面一行放得下，观感不变。

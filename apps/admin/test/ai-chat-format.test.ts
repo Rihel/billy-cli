@@ -8,10 +8,14 @@ import {
   durationText,
   exactNumberText,
   tokenText,
-  usageLineSegments,
-  usageLineText,
-  usageLineTitle,
-  usageTooltip,
+  totalTokensOf,
+  uncachedInputTokens,
+  usageBreakdownRows,
+  usageCurrentLine,
+  usageDetailSegments,
+  usageSummarySegments,
+  usageSummaryText,
+  usageTurnLine,
 } from '../src/app/(app)/(standalone)/main/ai/chat/format.ts'
 
 /**
@@ -125,73 +129,119 @@ describe('cacheHitPercentText（缓存命中率）', () => {
   })
 })
 
-describe('usageLineText（右下角那一行）', () => {
-  it('形如 `N 轮 M 步，输入 X，输出 Y，缓存命中 Z%`', () => {
-    expect(usageLineText(USAGE, 3)).toBe('3 轮 2 步，输入 4.5k，输出 218，缓存命中 63%')
+describe('totalTokensOf / uncachedInputTokens（胶囊与气泡的取数口径）', () => {
+  it('合计优先 `totalTokens`，缺失时回落 `输入 + 输出`', () => {
+    expect(totalTokensOf(USAGE)).toBe(4682)
+    const { totalTokens: _drop, ...noTotal } = USAGE
+    expect(totalTokensOf(noTotal)).toBe(4682)
+    expect(totalTokensOf({ inputTokens: 100 })).toBeNull()
+    expect(totalTokensOf(null)).toBeNull()
   })
 
-  it('没有缓存命中数据时，连"缓存命中"四个字都不出现（不编造 0%）', () => {
-    const { cacheReadTokens: _drop, ...noCache } = USAGE
-    expect(usageLineText(noCache, 1)).toBe('1 轮 2 步，输入 4.5k，输出 218')
+  it('未缓存输入 = 输入 − 缓存读取（输入本身含命中数）', () => {
+    expect(uncachedInputTokens(USAGE)).toBe(1648)
+    expect(uncachedInputTokens({ inputTokens: 1000 })).toBeNull()
+    expect(uncachedInputTokens({ inputTokens: 1000, cacheReadTokens: 0 })).toBe(1000)
   })
 
-  it('输入 / 输出缺失也照常显示 —（它们是这一行的骨架，缺了要用 — 占位）', () => {
-    expect(usageLineText({ stepCount: 1 }, 1)).toBe('1 轮 1 步，输入 —，输出 —')
-  })
-
-  it('没有用量（还没跑过）→ null（整行不渲染）', () => {
-    expect(usageLineText(null, 1)).toBeNull()
+  it('命中数大于输入（provider 自相矛盾）→ null，不显示负数', () => {
+    expect(uncachedInputTokens({ inputTokens: 100, cacheReadTokens: 150 })).toBeNull()
   })
 })
 
-describe('usageLineSegments（分段渲染：数字要做滚动动画）', () => {
+describe('usageSummaryText（右下角胶囊）', () => {
+  it('形如 `10.5m tok · 缓存命中 99%`：合计 + 命中率，用 `·` 分开', () => {
+    expect(usageSummaryText(USAGE)).toBe('4.7k tok · 缓存命中 63%')
+  })
+
+  it('没有缓存命中数据 → 只剩合计（不编造 0%）', () => {
+    const { cacheReadTokens: _drop, ...noCache } = USAGE
+    expect(usageSummaryText(noCache)).toBe('4.7k tok')
+  })
+
+  it('只有命中数、没有合计 → `— tok` 占位（行仍出现，表示"这轮有账只是缺数"）', () => {
+    expect(usageSummaryText({ inputTokens: 1000, cacheReadTokens: 500 })).toBe(
+      '— tok · 缓存命中 50%',
+    )
+  })
+
+  it('没有用量（还没跑过）→ null（整行不渲染）', () => {
+    expect(usageSummaryText(null)).toBeNull()
+  })
+})
+
+describe('usageSummarySegments（分段渲染：数字要做滚动动画）', () => {
   /** 把分段拼回整串（渲染层就是按段渲染的） */
-  const join = (segments: ReturnType<typeof usageLineSegments>): string =>
+  const join = (segments: ReturnType<typeof usageSummarySegments>): string =>
     (segments ?? [])
       .map((segment) => (segment.kind === 'text' ? segment.text : segment.format(segment.value)))
       .join('')
 
   /** 取数字段的值（文本段跳过） */
-  const valuesOf = (segments: ReturnType<typeof usageLineSegments>): number[] =>
+  const valuesOf = (segments: ReturnType<typeof usageSummarySegments>): number[] =>
     (segments ?? []).flatMap((segment) => (segment.kind === 'number' ? [segment.value] : []))
 
-  it('分段拼回来必须与 `usageLineText` 一模一样（一处口径，两种用法不漂移）', () => {
-    expect(join(usageLineSegments(USAGE, 3))).toBe(usageLineText(USAGE, 3))
+  it('分段拼回来必须与 `usageSummaryText` 一模一样（一处口径，两种用法不漂移）', () => {
+    expect(join(usageSummarySegments(USAGE))).toBe(usageSummaryText(USAGE))
     const { cacheReadTokens: _drop, ...noCache } = USAGE
-    expect(join(usageLineSegments(noCache, 1))).toBe(usageLineText(noCache, 1))
-    expect(join(usageLineSegments({ stepCount: 1 }, 1))).toBe('1 轮 1 步，输入 —，输出 —')
+    expect(join(usageSummarySegments(noCache))).toBe(usageSummaryText(noCache))
+    expect(join(usageSummarySegments({ stepCount: 1 }))).toBe('— tok')
   })
 
-  it('步数 / 输入 / 输出 / 命中率都是数字段（这些才滚动）', () => {
-    const values = valuesOf(usageLineSegments(USAGE, 3))
-    expect(values.slice(0, 3)).toEqual([2, 4464, 218])
-    expect(values[3]).toBeCloseTo((2816 / 4464) * 100, 5)
+  it('合计与命中率是数字段（这些才滚动）；命中率给未取整的比例', () => {
+    const values = valuesOf(usageSummarySegments(USAGE))
+    expect(values[0]).toBe(4682)
+    const percent = cacheHitPercentValue(USAGE)
+    expect(percent).not.toBeNull()
+    // 分段里的数字段必须就是纯函数算出的那个比例（取整放在显示层）
+    expect(values[1]).toBeCloseTo(percent ?? 0, 5)
   })
 
-  it('缓存命中缺失 → 少一个数字段（整段不出现）；token 缺失 → 文本 `—` 不滚动', () => {
+  it('命中率缺失 → 少一个数字段（整段不出现）', () => {
     const { cacheReadTokens: _drop, ...noCache } = USAGE
-    expect(valuesOf(usageLineSegments(noCache, 1))).toHaveLength(3)
-
-    const missing = usageLineSegments({ stepCount: 1 }, 1) ?? []
-    // 只剩步数一个数字段；输入 / 输出各自退化成文本 `—`
-    expect(valuesOf(missing)).toHaveLength(1)
-    expect(
-      missing.filter((segment) => segment.kind === 'text' && segment.text.includes('—')),
-    ).toHaveLength(2)
-  })
-
-  it('命中率给的是未取整的比例（动画从小数滚到小数），显示才取整', () => {
-    expect(cacheHitPercentValue(USAGE)).toBeCloseTo((2816 / 4464) * 100, 5)
-    expect(cacheHitPercentText(USAGE)).toBe('63%')
+    expect(valuesOf(usageSummarySegments(noCache))).toHaveLength(1)
   })
 
   it('没有用量 → null（整行不渲染，没有动画可做）', () => {
-    expect(usageLineSegments(null, 1)).toBeNull()
+    expect(usageSummarySegments(null)).toBeNull()
   })
 })
 
-describe('usageTooltip（悬停：累计 + 本轮）', () => {
-  it('两段：累计带轮/步，本轮只给明细（不重复"几轮几步"）', () => {
+describe('usageBreakdownRows（点击气泡的四行明细）', () => {
+  it('缓存命中 → 未缓存输入 → 缓存读取 → 输出，值是精确值 + `tok` 单位', () => {
+    expect(usageBreakdownRows(USAGE)).toEqual([
+      { key: 'cache-hit', label: '缓存命中', value: '63%' },
+      { key: 'uncached-input', label: '未缓存输入', value: '1,648 tok' },
+      { key: 'cache-read', label: '缓存读取', value: '2,816 tok' },
+      { key: 'output', label: '输出', value: '218 tok' },
+    ])
+  })
+
+  it('没上报命中 → 两行整段不出现（不编造 0）', () => {
+    const { cacheReadTokens: _drop, ...noCache } = USAGE
+    expect(usageBreakdownRows(noCache).map((row) => row.key)).toEqual(['output'])
+  })
+
+  it('没有输出 → 没有"输出"那行；没有用量 → 空数组', () => {
+    expect(
+      usageBreakdownRows({ inputTokens: 100, cacheReadTokens: 40 }).map((row) => row.key),
+    ).toEqual(['cache-hit', 'uncached-input', 'cache-read'])
+    expect(usageBreakdownRows(null)).toEqual([])
+  })
+})
+
+describe('usageTurnLine（气泡底部的轮次概览）', () => {
+  it('`N 轮 · M 步 · 累计耗时 X`', () => {
+    expect(usageTurnLine(USAGE, 3)).toBe('3 轮 · 2 步 · 累计耗时 1.2s')
+  })
+
+  it('耗时缺失 → 少一段；stepCount 缺失 → 0 步', () => {
+    expect(usageTurnLine({ inputTokens: 100, outputTokens: 5 }, 1)).toBe('1 轮 · 0 步')
+  })
+})
+
+describe('usageCurrentLine（气泡底部的本轮明细）', () => {
+  it('`本轮：输入 … · 输出 … · …`（与 `usageDetailSegments` 同一套字段口径）', () => {
     const current = {
       inputTokens: 100,
       outputTokens: 5,
@@ -199,22 +249,18 @@ describe('usageTooltip（悬停：累计 + 本轮）', () => {
       stepCount: 1,
       durationMs: 500,
     }
-    const [cumulative, currentLine] = usageTooltip(USAGE, 3, current).split('\n')
-    expect(cumulative).toBe(`累计：${usageLineTitle(USAGE, 3)}`)
-    expect(currentLine).toBe('本轮：输入 100 · 输出 5 · 合计 105 · 耗时 500ms')
+    expect(usageCurrentLine(current)).toBe('本轮：输入 100 · 输出 5 · 合计 105 · 耗时 500ms')
   })
 
-  it('拿不到本轮（这一轮第一步还没跑完）→ 只给累计那一段，不编造', () => {
-    expect(usageTooltip(USAGE, 3, null)).toBe(usageLineTitle(USAGE, 3))
+  it('拿不到本轮（这一轮第一步还没跑完）→ null，那一行不出现', () => {
+    expect(usageCurrentLine(null)).toBeNull()
   })
 })
 
-describe('usageLineTitle（悬停精确值）', () => {
+describe('usageDetailSegments（精确值，千分位）', () => {
   it('逐段校验：每段内容正确、没有多余空白', () => {
     // 逐段断言（而不是比对整串）：分隔符固定是 ` · `，任一段带多余空格都会在这里露出来
-    expect(usageLineTitle(USAGE, 3).split(' · ')).toEqual([
-      '3 轮',
-      '2 步',
+    expect(usageDetailSegments(USAGE)).toEqual([
       '输入 4,464',
       '输出 218',
       '合计 4,682',
@@ -225,11 +271,15 @@ describe('usageLineTitle（悬停精确值）', () => {
   })
 
   it('缺失的项整段不出现（缓存 / 推理没上报就没有那一段）', () => {
-    const segments = usageLineTitle(
-      { inputTokens: 100, outputTokens: 5, totalTokens: 105, stepCount: 1, durationMs: 500 },
-      1,
-    ).split(' · ')
-    expect(segments).toEqual(['1 轮', '1 步', '输入 100', '输出 5', '合计 105', '耗时 500ms'])
+    expect(
+      usageDetailSegments({
+        inputTokens: 100,
+        outputTokens: 5,
+        totalTokens: 105,
+        stepCount: 1,
+        durationMs: 500,
+      }),
+    ).toEqual(['输入 100', '输出 5', '合计 105', '耗时 500ms'])
   })
 })
 

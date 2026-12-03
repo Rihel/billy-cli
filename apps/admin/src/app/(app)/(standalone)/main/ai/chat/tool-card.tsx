@@ -140,7 +140,7 @@ export function ToolCard({ part, events, defaultOpen, streaming, durationMs }: T
       // 工具卡是**过程卡片**：整张收成 `rounded-lg` 白卡 + 一条灰标题栏（见 `ToolHeader`）。
       // 消息区现在是一张白纸，纯白卡贴在白纸上只剩一条描边；标题栏那一档面色差
       // 让它一眼是"一次工具调用"，而不是正文里的一段灰字。
-      className="mb-2 overflow-hidden rounded-lg border-border/60 bg-card"
+      className="mb-2 overflow-hidden rounded-lg border border-border/60 bg-card"
       open={open}
       onOpenChange={(next) => {
         // 记下"用户动过手"：从此以后自动展开让位，只认用户的选择

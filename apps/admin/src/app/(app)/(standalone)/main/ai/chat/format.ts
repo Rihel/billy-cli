@@ -86,11 +86,11 @@ export const cacheHitPercentText = (usage: Record<string, unknown> | null): stri
 }
 
 /**
- * 用量行的一段：纯文本，或一个**要滚动的数字**（渲染层据此做数字动画）。
+ * 用量胶囊的一段：纯文本，或一个**要滚动的数字**（渲染层据此做数字动画）。
  *
  * 为什么分段而不是直接拼一个字符串：右下角是"跑一步跳一次"的实时值，数字直接换很生硬；
- * 分段后每个数字各自补间，而**文案口径仍只有 `usageLineSegments` 这一处**（`usageLineText`
- * 由它拼出来），两种用法不会漂移。
+ * 分段后每个数字各自补间，而**文案口径仍只有 `usageSummarySegments` 这一处**
+ * （`usageSummaryText` 由它拼出来），两种用法不会漂移。
  */
 export type UsageSegment =
   | { kind: 'text'; text: string }
@@ -103,62 +103,131 @@ const tokenSegment = (value: unknown): UsageSegment =>
     : { kind: 'text', text: tokenText(value) }
 
 /**
- * 输入框右下角统计行的**分段**：`N 轮 M 步，输入 X，输出 Y，缓存命中 Z%`。
+ * **会话合计 token**：优先 `totalTokens`，缺失时回落到 `输入 + 输出`。
  *
- * 两条口径（与 `usageLineText` 完全一致，改一处就两处一起变）：
- * - **逗号分隔**，与用户给的说法一致（`，` 全角；数字内部不带分隔符，读起来是"三段"）；
- * - **缺失的项整段消失**（provider 没上报就不是 0）：没有缓存命中时，连"缓存命中"四个字都不出现。
+ * 为什么要回落：provider 偶尔只报输入 / 输出、不报 top-level 合计；胶囊上没有数字
+ * 比"少一项明细"更让人怀疑统计坏了。两者都拿不到 → `null`（显示 `—`，**不编造 0**）。
+ */
+export const totalTokensOf = (usage: Record<string, unknown> | null): number | null => {
+  if (!usage) return null
+  const total = usage.totalTokens
+  if (typeof total === 'number' && Number.isFinite(total)) return total
+  const input = usage.inputTokens
+  const output = usage.outputTokens
+  if (typeof input !== 'number' || typeof output !== 'number') return null
+  if (!Number.isFinite(input) || !Number.isFinite(output)) return null
+  return input + output
+}
+
+/**
+ * **未缓存输入** = 输入 − 缓存读取（`inputTokens` 本身**含**命中数，见 {@link cacheHitPercentValue}）。
  *
- * @param usage - 本轮用量（实时或收尾，两者同形）。
- * @param turn - 该会话第几轮。
+ * 缺字段 / 相减为负（provider 自相矛盾）→ `null`：这一行不出现，不显示一个负数去误导对账。
+ */
+export const uncachedInputTokens = (usage: Record<string, unknown> | null): number | null => {
+  if (!usage) return null
+  const input = usage.inputTokens
+  const hit = usage.cacheReadTokens
+  if (typeof input !== 'number' || typeof hit !== 'number') return null
+  if (!Number.isFinite(input) || !Number.isFinite(hit)) return null
+  const uncached = input - hit
+  return uncached >= 0 ? uncached : null
+}
+
+/**
+ * 输入框右下角**胶囊**的分段：`10.5m tok · 缓存命中 99%`（点击这颗胶囊弹出明细气泡）。
+ *
+ * 两条口径（与 `usageSummaryText` 完全一致，改一处就两处一起变）：
+ * - **点分隔**：`·` 分开"合计"与"命中率"，一眼能看出是两个数；
+ * - **缺失的项整段消失**（provider 没上报就不是 0）：没有命中率时只剩 `10.5m tok`；
+ *   连合计都没有就显示 `— tok`（行的存在本身表示"这轮有账"，只是缺数）。
+ *
+ * @param usage - 会话累计用量（实时或收尾，两者同形）。
  * @returns 分段数组；没有用量返回 `null`（调用方整行不渲染）。
  */
-export const usageLineSegments = (
+export const usageSummarySegments = (
   usage: Record<string, unknown> | null,
-  turn: number,
 ): UsageSegment[] | null => {
   if (!usage) return null
-  const steps = typeof usage.stepCount === 'number' ? usage.stepCount : 0
+  const total = totalTokensOf(usage)
   const hitPercent = cacheHitPercentValue(usage)
-  const segments: UsageSegment[] = [
-    { kind: 'text', text: `${turn} 轮 ` },
-    { kind: 'number', value: steps, format: (value) => String(Math.round(value)) },
-    { kind: 'text', text: ' 步，输入 ' },
-    tokenSegment(usage.inputTokens),
-    { kind: 'text', text: '，输出 ' },
-    tokenSegment(usage.outputTokens),
-  ]
+  const segments: UsageSegment[] = []
+  if (total === null) segments.push({ kind: 'text', text: '— tok' })
+  else segments.push(tokenSegment(total), { kind: 'text', text: ' tok' })
   if (hitPercent !== null) {
-    segments.push({ kind: 'text', text: '，缓存命中 ' })
+    segments.push({ kind: 'text', text: ' · 缓存命中 ' })
     segments.push({ kind: 'number', value: hitPercent, format: (value) => `${Math.round(value)}%` })
   }
   return segments
 }
 
 /**
- * 输入框右下角的统计文案：`N 轮 M 步，输入 X，输出 Y，缓存命中 Z%`（纯文本，由分段拼成）。
+ * 胶囊的纯文本：`10.5m tok · 缓存命中 99%`（由分段拼成）。
  *
- * 分工：**文案的拼装口径在 `usageLineSegments`**（渲染层也用它做数字动画）；
+ * 分工：**文案的拼装口径在 `usageSummarySegments`**（渲染层也用它做数字动画）；
  * 本函数只负责把分段接成一串，供测试与"不需要动画"的场合使用。
  */
-export const usageLineText = (
-  usage: Record<string, unknown> | null,
-  turn: number,
-): string | null => {
-  const segments = usageLineSegments(usage, turn)
+export const usageSummaryText = (usage: Record<string, unknown> | null): string | null => {
+  const segments = usageSummarySegments(usage)
   if (!segments) return null
   return segments
     .map((segment) => (segment.kind === 'text' ? segment.text : segment.format(segment.value)))
     .join('')
 }
 
+/** 气泡里的一行明细：左边标签、右边精确值（千分位，单位 `tok` 只给 token 项） */
+export interface UsageRow {
+  key: string
+  label: string
+  value: string
+}
+
+/**
+ * 气泡里的**累计明细**（2026-12-03 用户给的形态）：
+ * `缓存命中 %` / `未缓存输入` / `缓存读取` / `输出`，值一律是**精确值**（千分位）。
+ *
+ * 为什么行内只给缩写、这里给精确值：胶囊要短（一眼看量级与命中率），
+ * 气泡是对账用的（`10,361,216` 这种数得能逐位看）。
+ * **缺数据的行不出现**：没上报命中就没有"缓存命中 / 未缓存输入"两行，不编造 0。
+ */
+export const usageBreakdownRows = (usage: Record<string, unknown> | null): UsageRow[] => {
+  if (!usage) return []
+  const rows: UsageRow[] = []
+  const hitPercent = cacheHitPercentText(usage)
+  if (hitPercent !== null) rows.push({ key: 'cache-hit', label: '缓存命中', value: hitPercent })
+  const uncached = exactNumberText(uncachedInputTokens(usage))
+  if (uncached !== null)
+    rows.push({ key: 'uncached-input', label: '未缓存输入', value: `${uncached} tok` })
+  const cacheRead = exactNumberText(usage.cacheReadTokens)
+  if (cacheRead !== null)
+    rows.push({ key: 'cache-read', label: '缓存读取', value: `${cacheRead} tok` })
+  const output = exactNumberText(usage.outputTokens)
+  if (output !== null) rows.push({ key: 'output', label: '输出', value: `${output} tok` })
+  return rows
+}
+
+/**
+ * 气泡底部的**轮次概览**：`3 轮 · 12 步 · 累计耗时 1.2s`（缺的项不出现）。
+ *
+ * 为什么把"轮 / 步"从胶囊挪进气泡：胶囊只留"一共多少 token、命中率多少"两个数；
+ * 轮 / 步是排查用的上下文（"这轮为什么贵"往往先看步数），放进明细更合适。
+ */
+export const usageTurnLine = (usage: Record<string, unknown> | null, turn: number): string => {
+  const steps = typeof usage?.stepCount === 'number' ? usage.stepCount : 0
+  const segments = [`${turn} 轮`, `${steps} 步`]
+  if (typeof usage?.durationMs === 'number' && Number.isFinite(usage.durationMs)) {
+    segments.push(`累计耗时 ${durationText(usage.durationMs)}`)
+  }
+  return segments.join(' · ')
+}
+
 /**
  * 统计的**明细段**（精确值，千分位，不含"轮 / 步"前缀）：
  * `输入 1,650 · 输出 218 · 合计 1,868 · 缓存命中 65%（2,944）· 推理 120 · 耗时 1.2s`。
  *
- * 为什么单拆：累计行与"本轮"那一段共用同一套字段口径，只有前缀不同 —— 各写一份必然漂移。
+ * 为什么单拆：累计明细（气泡四行）与本轮那一行共用同一套字段口径，各写一份必然漂移。
  */
-const usageDetailSegments = (usage: Record<string, unknown>): string[] => {
+export const usageDetailSegments = (usage: Record<string, unknown>): string[] => {
   const hitPercent = cacheHitPercentText(usage)
   const segments: Array<string | null> = [
     `输入 ${exactNumberText(usage.inputTokens) ?? '—'}`,
@@ -178,37 +247,17 @@ const usageDetailSegments = (usage: Record<string, unknown>): string[] => {
 }
 
 /**
- * 统计的**悬停详情**（精确值，千分位）：`N 轮 · M 步 · 输入 1,650 · … · 缓存命中 65%（2,944）· 耗时 1.2s`。
+ * 气泡底部的**本轮明细**：`本轮：输入 1,650 · 输出 218 · …`。
  *
- * 为什么与行内分开：行内要短（一眼看量级与命中率），悬停要全（对账时能拿到每一位数字，
- * 缓存那一项**带上绝对 token 数**，因为它就是百分比算不出来的原始信息）。
- */
-export const usageLineTitle = (usage: Record<string, unknown> | null, turn: number): string => {
-  if (!usage) return ''
-  const steps = typeof usage.stepCount === 'number' ? usage.stepCount : 0
-  return [`${turn} 轮`, `${steps} 步`, ...usageDetailSegments(usage)].join(' · ')
-}
-
-/**
- * 悬停里给的**两段**：行内是大盘（整个会话累计），本轮那笔单独一行。
- *
- * 为什么要给本轮：改成累计之后，"这一轮花了多少"在界面上就只剩悬停能看 ——
+ * 为什么要给本轮：胶囊改成"会话累计"之后，"这一轮花了多少"只剩这里能看 ——
  * 排查"某一轮为什么贵"（比如调了 18 次工具）时它是唯一入口。
  *
- * @param usage - 会话累计（行内那份）。
- * @param turn - 这是第几轮。
- * @param current - 本轮用量；拿不到（第一步还没跑完 / 没上报）就不给这一段。
- * @returns 以 `\n` 分行的 title 文本（两个原生 tooltip 都支持换行）。
+ * @param current - 本轮用量；拿不到（第一步还没跑完 / 没上报）→ `null`，这一行不出现。
  */
-export const usageTooltip = (
-  usage: Record<string, unknown> | null,
-  turn: number,
-  current: Record<string, unknown> | null,
-): string => {
-  const cumulative = usageLineTitle(usage, turn)
-  if (!current) return cumulative
-  const currentLine = usageDetailSegments(current).join(' · ')
-  return cumulative ? `累计：${cumulative}\n本轮：${currentLine}` : `本轮：${currentLine}`
+export const usageCurrentLine = (current: Record<string, unknown> | null): string | null => {
+  if (!current) return null
+  const detail = usageDetailSegments(current).join(' · ')
+  return detail ? `本轮：${detail}` : null
 }
 
 /**

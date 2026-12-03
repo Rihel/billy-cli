@@ -50,6 +50,8 @@ export interface SandboxFrameProps {
    * 用户看到的“还有一层”。沙箱参数不变（allow-scripts、无 same-origin、CSP 仍在内层文档）。
    */
   frameless?: boolean
+  /** iframe 内 `body` 的内边距（px，默认 16）；文件预览传 0 让它贴边 */
+  bodyPadding?: number
 }
 
 const DEFAULT_MIN_HEIGHT = 160
@@ -98,6 +100,7 @@ export const SandboxFrame = ({
   minHeight = DEFAULT_MIN_HEIGHT,
   maxHeight = DEFAULT_MAX_HEIGHT,
   frameless = false,
+  bodyPadding = 16,
 }: SandboxFrameProps) => {
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const [height, setHeight] = useState(minHeight)
@@ -135,8 +138,8 @@ export const SandboxFrame = ({
 
   useEffect(() => {
     if (sources === null) return
-    setSrcdoc(buildSandboxDocument({ html, scripts: sources, theme: readTheme() }))
-  }, [html, sources, reloadKey])
+    setSrcdoc(buildSandboxDocument({ html, scripts: sources, theme: readTheme(), bodyPadding }))
+  }, [html, sources, reloadKey, bodyPadding])
 
   useEffect(() => {
     const onMessage = (event: MessageEvent<unknown>) => {

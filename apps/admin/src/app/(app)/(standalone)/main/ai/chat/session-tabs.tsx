@@ -3,8 +3,27 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { AgentRunModel } from '@repo/shared'
-import { Badge, Tabs, TabsContent, TabsList, TabsTrigger, cn } from '@repo/ui'
-import { BotIcon, LoaderCircleIcon, MessagesSquareIcon } from 'lucide-react'
+import {
+  Badge,
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  cn,
+} from '@repo/ui'
+import {
+  BotIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ListIcon,
+  LoaderCircleIcon,
+  MessagesSquareIcon,
+} from 'lucide-react'
 import { loadWholeRuns, loadWholeTimeline, type ServerClient } from './data'
 import { toUIMessages } from './history'
 import { ChatMessage } from './message-row'
@@ -35,7 +54,16 @@ export const runsQueryKey = (conversationId: string) => ['ai', 'runs', conversat
 const SUB_AGENT_POLL_INTERVAL = 4_000
 
 /**
- * 会话页**主区顶部的 tab 条**：第一个是主会话，其余每个子 agent 一个 tab。
+ * 会话页**主区顶部的 tab 条**：「主会话」常驻 + **当前正在看的那个子助手**，
+ * 其余子助手收进右侧的「子助手 N」下拉菜单。
+ *
+ * ## 为什么不再平铺（2026-12-03）
+ *
+ * 一轮能派 4~5 个子助手、一次会话跑到 8~9 个是常态：平铺会把整条 tab 栏挤满，
+ * 超出的只能横向滚，名字还都被截断 —— 想找「故事层-2」得先在一排里认字。
+ * 改成「当前 + 菜单」后：行宽恒定（最多两个 tab），子助手数量不影响布局；
+ * 菜单里能放**全名 + 状态 + 步数**，找起来反而更快。切换仍只是换主区内容，
+ * 与原先的交互没有区别。
  *
  * ## 为什么从右栏挪到这里
  *
@@ -145,6 +173,8 @@ export function SessionTabs({
     activeTab === MAIN_SESSION_TAB || tabs.some((tab) => tab.runId === activeTab)
       ? activeTab
       : MAIN_SESSION_TAB
+  /** 当前选中的子助手（在主会话时是 undefined）：tab 条只渲它这一个子 tab */
+  const activeSubTab = tabs.find((tab) => tab.runId === current)
 
   /**
    * 兜底回落时**把选中态也纠正回去**（不只是本地显示成主会话）。
@@ -163,35 +193,41 @@ export function SessionTabs({
       className="flex min-h-0 flex-1 flex-col gap-1.5"
     >
       {/*
-        标签条：**按内容宽度**排、超宽横向滚，整条下面一条明显的分隔线与 timeline 划开。
+        标签条：「主会话」+ 当前子助手（最多两个），其余在右侧「子助手 N」下拉里。
         - `flex-none` + `w-max`：每个 tab 自己的宽度（不拉伸成等宽大按钮）；
-        - 滚动容器放在**外层**：`TabsList` 固定 h-8，横向滚动条挤在它内部会把标签压扁；
+        - 滚动容器留在原处：当前子助手名字很长时仍可横滚，不至于把整条撑破；
         - 外层显式 `overflow-y-hidden`：`overflow-x-auto` 会把另一轴也算成 auto，
           横向滚动条吃掉的高度又长出竖直滚动条（踩过）；
-        - **不写 `scrollbar-none`**：这里的横向滚动条是给用户看的可滚动手感，
-          滑块视觉仍由全局 `OverlayScrollbar` 统一画（原生只留拖拽热区）；
         - `overscroll-x-contain`：手机上横滑到头时别把余量交给浏览器 ——
           iOS 那边继续横滑会被判成"返回上一页"手势，整页直接退出去了。
-          它只截断滚动链、不改任何视觉，桌面尺寸与滚动条表现都不受影响。
       */}
-      <div className="shrink-0 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b border-border px-3 pb-1 sm:px-4">
-        <TabsList className="w-max justify-start">
-          <TabsTrigger value={MAIN_SESSION_TAB} className="flex-none">
-            <MessagesSquareIcon className="size-3.5" />
-            主会话
-          </TabsTrigger>
-          {tabs.map((tab) => (
-            <TabsTrigger key={tab.runId} value={tab.runId} className="flex-none">
-              {/* 运行态与卡片同一套观感：转圈 + 主色（一眼看出哪个子 agent 还在跑） */}
-              {tab.active ? (
-                <LoaderCircleIcon className="size-3.5 animate-spin text-primary motion-reduce:animate-none" />
-              ) : (
-                <BotIcon className="size-3.5" />
-              )}
-              {labels.get(tab.runId)}
+      <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 pb-1 sm:px-6">
+        <div className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-contain">
+          <TabsList className="w-max justify-start">
+            <TabsTrigger value={MAIN_SESSION_TAB} className="flex-none">
+              <MessagesSquareIcon className="size-3.5" />
+              主会话
             </TabsTrigger>
-          ))}
-        </TabsList>
+            {activeSubTab ? (
+              <TabsTrigger value={activeSubTab.runId} className="min-w-0 flex-none">
+                <SubAgentTabIcon tab={activeSubTab} />
+                <span className="max-w-52 truncate">{labels.get(activeSubTab.runId)}</span>
+              </TabsTrigger>
+            ) : null}
+          </TabsList>
+        </div>
+        {/*
+          入口常驻：子助手数量不影响布局，但「有几个 / 哪个在跑」要一眼看得到 ——
+          运行中时图标转圈，数量直接写在按钮上。
+        */}
+        {tabs.length > 0 ? (
+          <SubAgentMenu
+            tabs={tabs}
+            labels={labels}
+            current={current}
+            onSelect={(runId) => onTabChange(runId)}
+          />
+        ) : null}
       </div>
 
       {/* 失败要说出来：tab 条缺了子 agent 会被当成"它没跑过"，这比报错更难排 */}
@@ -231,6 +267,92 @@ export function SessionTabs({
         ) : null,
       )}
     </Tabs>
+  )
+}
+
+/**
+ * 子助手的 tab / 菜单图标：运行中转圈 + 主色（与卡片同一套观感），其余是机器人。
+ */
+function SubAgentTabIcon({ tab }: { tab: SubAgentTab }) {
+  return tab.active ? (
+    <LoaderCircleIcon className="size-3.5 shrink-0 animate-spin text-primary motion-reduce:animate-none" />
+  ) : (
+    <BotIcon className="size-3.5 shrink-0" />
+  )
+}
+
+/**
+ * 「子助手 N」下拉：子助手数量多时的唯一入口。
+ *
+ * 为什么不再平铺成 tab（2026-12-03 用户反馈）：一轮 4~5 个、一次会话 8~9 个，
+ * 平铺会挤满整条、名字被截断还得横滚。菜单里能放**全名 + 状态 + 步数**，
+ * 当前项打勾 —— 找「故事层-2」不用再在一排截断的名字里认字。
+ *
+ * 状态取库里的 run 为准（与 tab 的 `active` 同一个判据）；实时独有的子助手还没有 run 记录，
+ * 就按 `active` 说"运行中 / 已结束"。失败项用错误色，与卡片一致。
+ */
+function SubAgentMenu({
+  tabs,
+  labels,
+  current,
+  onSelect,
+}: {
+  tabs: readonly SubAgentTab[]
+  labels: ReadonlyMap<string, string>
+  /** 当前选中的 tab 值（`MAIN_SESSION_TAB` 或某个子 run 的 id） */
+  current: string
+  onSelect: (runId: string) => void
+}) {
+  const runningCount = tabs.filter((tab) => tab.active).length
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-label={`子助手列表（共 ${tabs.length} 个${runningCount > 0 ? `，${runningCount} 个运行中` : ''}）`}
+            className="shrink-0 gap-1 text-muted-foreground"
+          />
+        }
+      >
+        {runningCount > 0 ? (
+          <LoaderCircleIcon className="size-3.5 animate-spin text-primary motion-reduce:animate-none" />
+        ) : (
+          <ListIcon className="size-3.5" />
+        )}
+        子助手 {tabs.length}
+        <ChevronDownIcon className="size-3 opacity-60" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="max-h-80 w-80">
+        {tabs.map((tab) => {
+          const label = labels.get(tab.runId) ?? tab.name
+          const status = tab.run
+            ? (statusLabel[tab.run.status] ?? tab.run.status)
+            : tab.active
+              ? '运行中'
+              : '已结束'
+          return (
+            <DropdownMenuItem key={tab.runId} onClick={() => onSelect(tab.runId)} className="gap-2">
+              <SubAgentTabIcon tab={tab} />
+              <span className="min-w-0 flex-1 truncate">{label}</span>
+              {/* 状态 + 步数：菜单里顺便回答"它跑完了没、跑了多少步" */}
+              <span
+                className={cn(
+                  'shrink-0 text-xs tabular-nums',
+                  tab.run?.status === 'failed' ? 'text-destructive' : 'text-muted-foreground',
+                )}
+              >
+                {tab.run ? `${status} · ${tab.run.stepCount} 步` : status}
+              </span>
+              {tab.runId === current ? (
+                <CheckIcon className="size-3.5 shrink-0" aria-hidden />
+              ) : null}
+            </DropdownMenuItem>
+          )
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

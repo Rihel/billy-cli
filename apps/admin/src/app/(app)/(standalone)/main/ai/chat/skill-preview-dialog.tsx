@@ -15,7 +15,8 @@ import {
 import { ExternalLinkIcon, FileCode2Icon, FileTextIcon } from 'lucide-react'
 import { useServerClient } from '@/lib/server-client'
 import { stripFrontmatter } from '@/lib/skill-markdown'
-import { CodeEditor } from '@/components/skills/code-editor'
+import { MonacoTextEditor } from '@/components/monaco-text-editor'
+import { languageOf } from '@/components/monaco-code-preview'
 import type { SkillWriteDraft } from './skill-tool'
 
 /**
@@ -229,12 +230,12 @@ function SkillPreviewDialogBody({
                   <Markdown content={display} />
                 </div>
               ) : (
-                <CodeEditor
+                <MonacoTextEditor
                   key={path}
-                  filename={path}
-                  initialContent={raw}
+                  language={languageOf(path)}
+                  height={420}
+                  value={raw}
                   readOnly
-                  onChange={() => undefined}
                 />
               )}
             </div>

@@ -127,9 +127,10 @@ const markdownComponents: Components = {
       {children}
     </pre>
   ),
-  // 与聊天正文同一套：短列不折行、长列封顶 22rem，超宽横向滚动
+  // 与聊天正文同一套：短列不折行、长列封顶 22rem，超宽横向滚动；
+  // `scroll-x-hint` 给左右边缘的浅阴影提示（能滚才出现，见 globals.css）
   table: ({ children }) => (
-    <div className="my-4 w-full overflow-x-auto">
+    <div className="scroll-x-hint my-4 w-full overflow-x-auto">
       <table className="w-max min-w-full table-auto border-collapse text-sm">{children}</table>
     </div>
   ),

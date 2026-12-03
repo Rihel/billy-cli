@@ -178,6 +178,13 @@ export interface SandboxDocumentInput {
    */
   scripts?: string[]
   theme: SandboxTheme
+  /**
+   * iframe 内 `body` 的内边距（px，默认 16）。
+   *
+   * 会话里内联的围栏要留白（它和正文是一段）；**文件预览**要贴边（那是"查看器"，
+   * 16px 的 body 内边距会让人误以为面板还有 padding，2026-12-03 反馈）。
+   */
+  bodyPadding?: number
 }
 
 /** 防止脚本文本里出现 `</script>` 把标签提前闭合（gsap 里没有，但注入前统一处理） */
@@ -196,10 +203,11 @@ export const buildSandboxDocument = ({
   html,
   scripts = [],
   theme,
+  bodyPadding = 16,
 }: SandboxDocumentInput): string => {
   const baseStyle = [
     'html,body{margin:0;padding:0}',
-    `body{padding:16px;background:${theme.background};color:${theme.color};`,
+    `body{padding:${bodyPadding}px;background:${theme.background};color:${theme.color};`,
     "font-family:ui-sans-serif,system-ui,-apple-system,'PingFang SC',sans-serif;font-size:14px;line-height:1.6}",
     '*,*::before,*::after{box-sizing:border-box}',
     'img,video,svg,canvas{max-width:100%}',

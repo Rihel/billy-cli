@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
   FilePreview,
+  SegmentedControl,
 } from '@repo/ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fileIconOf } from '@/components/file-type-icon'
@@ -98,6 +99,109 @@ const TEXT_EXTENSIONS = new Set([
   'svelte',
   'graphql',
   'gql',
+  // 2026-12-03：`.mjs` 被当成二进制（用户报障）—— 这里按"开发里真会出现的文本扩展名"补全，
+  // 不留"下一个扩展名又中招"的口子：脚本 / 样式 / 配置 / 构建 / 模板 / 数据 / 文档全覆盖。
+  'mjs',
+  'cjs',
+  'mts',
+  'cts',
+  'json5',
+  'jsonc',
+  'ndjson',
+  'map',
+  'webmanifest',
+  'env',
+  'lock',
+  'kt',
+  'kts',
+  'swift',
+  'dart',
+  'lua',
+  'pl',
+  'pm',
+  'r',
+  'scala',
+  'groovy',
+  'gradle',
+  'clj',
+  'cljs',
+  'cljc',
+  'edn',
+  'ex',
+  'exs',
+  'erl',
+  'hrl',
+  'hs',
+  'lhs',
+  'ml',
+  'mli',
+  'fs',
+  'fsi',
+  'fsx',
+  'elm',
+  'nim',
+  'zig',
+  'jl',
+  'd',
+  'cr',
+  'pas',
+  'asm',
+  's',
+  'proto',
+  'thrift',
+  'tf',
+  'tfvars',
+  'nix',
+  'cmake',
+  'mk',
+  'bat',
+  'cmd',
+  'ps1',
+  'psd1',
+  'psm1',
+  'vbs',
+  'tex',
+  'bib',
+  'rst',
+  'adoc',
+  'org',
+  'srt',
+  'vtt',
+  'diff',
+  'patch',
+  'http',
+  'hbs',
+  'ejs',
+  'pug',
+  'plist',
+  'pbxproj',
+])
+
+/**
+ * 没有扩展名、但约定俗成是纯文本的文件（`Dockerfile` / `Makefile` / `.gitignore` …）。
+ *
+ * `extOf` 对它们返回空串（`.gitignore` 的点在下标 0，按"无扩展名"处理），
+ * 而这类文件在 agent 工作区里很常见，不该被判成二进制。
+ */
+const TEXT_FILENAMES = new Set([
+  'dockerfile',
+  'makefile',
+  'rakefile',
+  'gemfile',
+  'procfile',
+  'license',
+  'notice',
+  'readme',
+  'changelog',
+  'authors',
+  'codeowners',
+  '.gitignore',
+  '.gitattributes',
+  '.dockerignore',
+  '.npmrc',
+  '.nvmrc',
+  '.editorconfig',
+  '.env',
 ])
 
 const extOf = (filename: string): string => {
@@ -119,7 +223,8 @@ export const isPreviewTextItem = (
     'application/typescript',
     'application/sql',
   ].includes(item.mediaType) ||
-  TEXT_EXTENSIONS.has(extOf(item.filename))
+  TEXT_EXTENSIONS.has(extOf(item.filename)) ||
+  TEXT_FILENAMES.has((item.filename.split('/').pop() ?? '').toLowerCase())
 
 export const isHtml = (item: PreviewDialogItem): boolean =>
   item.mediaType === 'text/html' || ['html', 'htm'].includes(extOf(item.filename))
@@ -455,6 +560,10 @@ export function FilePreviewDialog({
         bodyScroll={false}
         className={cn(
           'flex h-dvh max-h-dvh w-screen max-w-none flex-col gap-0 rounded-none p-0 sm:max-w-none',
+          // 表格的横向滚动提示要"盖住"边缘的阴影，用的是不透明底色（`.scroll-x-hint`）；
+          // 底色必须等于所在面的颜色，否则表格区会露出一块白（2026-12-03 反馈）。
+          // 弹窗底是 `surface-2`，这里把变量对齐。
+          '[--scroll-hint-bg:var(--surface-2)]',
           // 全屏时内置关闭键浮在任意内容上（黑色视频 / 白底文档都得看得见）：给同一层半透明底
           fullscreen &&
             '[&>[data-slot=dialog-close]]:rounded-full [&>[data-slot=dialog-close]]:bg-background/90 [&>[data-slot=dialog-close]]:shadow-sm [&>[data-slot=dialog-close]]:backdrop-blur',
@@ -472,24 +581,17 @@ export function FilePreviewDialog({
               </span>
               <div className="ml-auto flex shrink-0 items-center gap-1 pr-2">
                 {canToggleView ? (
-                  <div className="mr-1 flex items-center rounded-md border border-border p-0.5">
-                    <Button
-                      size="sm"
-                      variant={codeMode ? 'ghost' : 'secondary'}
-                      className="h-6 px-2 text-[11px]"
-                      onClick={() => setCodeMode(false)}
-                    >
-                      预览
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant={codeMode ? 'secondary' : 'ghost'}
-                      className="h-6 px-2 text-[11px]"
-                      onClick={() => setCodeMode(true)}
-                    >
-                      代码
-                    </Button>
-                  </div>
+                  // 与右栏预览同一个控件（轨道 + 品牌淡底），别两处各拼一套
+                  <SegmentedControl
+                    size="sm"
+                    className="mr-1"
+                    value={codeMode ? 'code' : 'preview'}
+                    options={[
+                      { value: 'preview', label: '预览' },
+                      { value: 'code', label: '代码' },
+                    ]}
+                    onValueChange={(next) => setCodeMode(next === 'code')}
+                  />
                 ) : null}
                 {/*
                   手机上（<640）左栏是隐藏的，这里给一个文件树入口：`文件 N`。
@@ -734,7 +836,9 @@ export function FilePreviewBody({
     <div
       className={
         // html 的沙箱要撑满且不滚动；其余（含 html 的「代码」视图）用滚动容器
-        html && !codeMode ? 'min-h-0 flex-1 overflow-hidden' : 'min-h-0 flex-1 overflow-auto p-4'
+        // 预览是**查看器**，不是正文里的一段：正文区不留给外边距，内容贴到容器边缘
+        // （2026-12-03 两轮反馈：先右栏、再全屏弹窗，都把 p-4 去掉）
+        html && !codeMode ? 'min-h-0 flex-1 overflow-hidden' : 'min-h-0 flex-1 overflow-auto'
       }
     >
       {officeKind(item) && item.loadBytes ? (
@@ -753,6 +857,8 @@ export function FilePreviewBody({
             title={item.filename}
             language="html"
             frameless
+            // 文件预览是"查看器"：不留沙箱 body 内边距（否则看着像面板还有 padding）
+            bodyPadding={0}
             className="h-full"
           />
         )

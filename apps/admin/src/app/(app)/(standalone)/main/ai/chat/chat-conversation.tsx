@@ -19,6 +19,10 @@ import {
   AlertDescription,
   Badge,
   Button,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
   DictSelect,
   IconText,
   PromptInputAttachmentsBar,
@@ -61,16 +65,21 @@ import {
   BotIcon,
   CopyIcon,
   MessagesSquareIcon,
+  PanelLeftOpenIcon,
   PanelRightIcon,
+  PlusIcon,
+  ScrollTextIcon,
   TerminalSquareIcon,
   Trash2Icon,
 } from 'lucide-react'
+import { AccountMenu } from '@/components/AppNav'
 import { useServerClient } from '@/lib/server-client'
 import { AppName } from '@/lib/constants'
-import { useChatMobileNav } from './mobile-nav-context'
+import { useChatShell } from './chat-shell-context'
 import { SkillSlashInput, SkillTags } from './skill-slash-input'
-import { markAdoptedConversation, NEW_CONVERSATION_SLUG } from './routes'
+import { markAdoptedConversation, newConversationPath, NEW_CONVERSATION_SLUG } from './routes'
 import { ModelPicker } from './model-picker'
+import { BackToAdmin } from './back-to-admin'
 import { ChatMessage } from './message-row'
 import { groupChatTurns } from './chat-turns'
 import { TurnNavigator } from './turn-navigator'
@@ -84,7 +93,7 @@ import { ChatTransport } from './chat-transport'
 import { mergeAssistantMessage, submitResumeRequest, useRunRecovery } from './run-recovery'
 import { toUIMessages } from './history'
 import { conversationPlanOfPlans } from './plan-panel'
-import { ConversationRightPanel, type RightPanelTab } from './right-panel'
+import { ConversationRightPanel, ScopedSystemPrompt, type RightPanelTab } from './right-panel'
 import { MAIN_SESSION_TAB, SessionTabs, runsQueryKey } from './session-tabs'
 import { RunActivity } from './run-activity'
 import { PlanSummaryCard } from './plan-summary-card'
@@ -143,12 +152,14 @@ const panelStorageKey = (conversationId: string): string =>
   `${PANEL_OPEN_STORAGE_KEY}:${conversationId}`
 
 /**
- * 右栏宽度：三栏 **1:2:3** 的第 3 段 —— 相对内层「对话 + 右栏」是 3/5 = 60%。
+ * 右栏宽度：**55%**（对话区 45%）。
  *
- * 右栏现在是资源管理器（导航树 + 内嵌预览），主角在它这一侧；最小 480px 保证
- * 「264px 导航 + 216px 预览」两栏都还站得住，最大 78% 给对话区留出一点位置。
+ * 2026-12-03 从 60% 收回来一档：右栏是资源管理器，但它放的是"旁证"（技能 / 任务 / 文件），
+ * 而设计语言 §3 定的是**会话页主内容 = 对话流与输入框**。原先 40:60 让次内容比主内容宽 1.5 倍，
+ * 对话正文被压到 500px 上下（一屏只能看二十来个字），这是"挤"的主要来源。
+ * 最小 480px 保证「264px 导航 + 216px 预览」两栏都还站得住。
  */
-const PANEL_WIDTH = { default: '60%', min: 480, max: '75%' } as const
+const PANEL_WIDTH = { default: '55%', min: 480, max: '75%' } as const
 
 /**
  * 选中的模型按会话记在浏览器里（`ai-chat-model:<会话 id>`，新会话用 `new` 这一段）。
@@ -287,8 +298,10 @@ export function ChatConversation({ conversationId }: { conversationId: string })
   const [queueNotice, setQueueNotice] = useState<string>()
   const [editingQueue, setEditingQueue] = useState<AgentRunQueueItemModel | null>(null)
   const [loading, setLoading] = useState(!isNew)
-  /** 右栏（系统指令 / 技能 / 任务 / 文件）是否显示；真实值由挂载后的 effect 从浏览器里读回来 */
+  /** 右栏（技能 / 任务 / 文件）是否显示；真实值由挂载后的 effect 从浏览器里读回来 */
   const [panelOpen, setPanelOpen] = useState(false)
+  /** 页头「系统指令」弹窗：只想看一眼那次运行到底用了什么提示词，不该为此展开 55% 的右栏 */
+  const [systemPromptOpen, setSystemPromptOpen] = useState(false)
   /** 手机端右栏是全屏 Sheet，不和桌面分栏共用 panelOpen（桌面 localStorage 可能为 true） */
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
   /**
@@ -296,7 +309,7 @@ export function ChatConversation({ conversationId }: { conversationId: string })
    *
    * 选中态放在**会话页**而不是 tab 条自己身上：主时间线的子助手卡片要按 run id 切过去，
    * 两边必须共用同一份状态（见 `openSubAgentTab`）；右栏也读它来切作用域
-   * （切到子 agent → 系统指令 / 任务 / 技能都换成这个子助手的）。
+   * （切到子 agent → 任务 / 技能都换成这个子助手的；系统指令在页头弹窗里按同样规则切）。
    * **子助手开跑不自动切** —— 用户可能正在读主时间线，抢视图比"看不到过程"更烦；
    * 正在跑的子 agent 在它自己的 tab 上转圈，看得见但不打扰。
    */
@@ -304,7 +317,7 @@ export function ChatConversation({ conversationId }: { conversationId: string })
   /** 子助手卡的「查看过程」入口：切到它自己的 tab（稳定引用，`ChatMessage` 的 memo 才不会失效） */
   const openSubAgentTab = useCallback((runId: string) => setActiveSessionTab(runId), [])
   const isMobile = useIsMobile()
-  const mobileNav = useChatMobileNav()
+  const shell = useChatShell()
 
   useEffect(() => {
     setMobilePanelOpen(false)
@@ -456,7 +469,7 @@ export function ChatConversation({ conversationId }: { conversationId: string })
       return
     }
     const next = !panelOpen
-    // 手动开的时候按原口径落在「系统指令」：清掉上一次的切换请求，别让焦点粘住
+    // 手动开的时候落在默认那一段（技能）：清掉上一次的切换请求，别让焦点粘住
     setPanelFocus(null)
     setPanelOpen(next)
     window.localStorage.setItem(panelStorageKey(conversationId), next ? '1' : '0')
@@ -932,7 +945,7 @@ export function ChatConversation({ conversationId }: { conversationId: string })
   const sessionUsage = sessionUsageOf(viewMessages)
   const usage = sessionUsage?.usage ?? null
   const turn = sessionUsage?.turns ?? 1
-  /** 本轮用量：只进悬停（累计行看不出"这一轮花了多少"） */
+  /** 本轮用量：只进点击气泡（累计算的胶囊看不出"这一轮花了多少"） */
   const currentUsage = currentTurnUsage(viewMessages)
 
   /**
@@ -1398,6 +1411,12 @@ export function ChatConversation({ conversationId }: { conversationId: string })
             `w-auto + ml-auto` —— 与原来 `justify-between` 的两端布局完全一致，桌面不变。
           */}
           <div className="ml-auto flex w-full min-w-0 items-center justify-end gap-2 sm:w-auto">
+            {/* run id 从页头下沉到这里：辅助信息跟用量同一行小字（页头只留标题与开关） */}
+            {runId ? (
+              <span className="hidden font-mono text-[11px] text-muted-foreground xl:inline">
+                run {runId}
+              </span>
+            ) : null}
             <UsageLine usage={usage} turn={turn} current={currentUsage} />
             {/* 流式中这个按钮就是"停止"（内部按 status 换成方块图标），onStop 里做真正的取消 */}
             {/*
@@ -1435,10 +1454,16 @@ export function ChatConversation({ conversationId }: { conversationId: string })
           新会话：没有页头、没有 tab 条，也不显示右栏 —— 只有居中一块品牌与输入框。
           移动端唯一要留的是「会话列表」入口（它平时的位置在页头里）。
         */
-        <div className="flex h-full min-h-0 flex-col bg-surface-3 p-2 sm:p-3">
-          {/* 与常规会话同一套「画布 + 白纸」：新会话与老会话之间只差内容，不差底座 */}
-          <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto rounded-xl bg-card px-6 py-10">
-            {isMobile && mobileNav ? (
+        <div className="flex h-full min-h-0 flex-col">
+          {/* 与常规会话同一张通栏纸：新会话与老会话之间只差内容，不差底座 */}
+          <div className="chat-paper relative flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-10">
+            {!isMobile && shell?.sidebarCollapsed ? (
+              // 空会话没有页头：收起会话栏之后这一屏就没有任何导航了，悬浮一组同样的图标
+              <div className="absolute top-2 left-2 z-10 flex items-center gap-1 rounded-lg bg-surface-2/80 p-1 backdrop-blur-sm">
+                <CollapsedNav onExpand={shell.expandSidebar} />
+              </div>
+            ) : null}
+            {isMobile && shell ? (
               /*
               同上：空态里这个入口是**唯一**的会话列表入口，不能只有一个 12px 字形。
               `top-2 left-2` 让 32px 的方块与页面 24px 的内边距对齐（视觉重心仍在左上角）。
@@ -1451,7 +1476,7 @@ export function ChatConversation({ conversationId }: { conversationId: string })
                 tooltip="会话列表"
                 aria-label="会话列表"
                 className="absolute top-2 left-2 size-8 justify-center rounded-md bg-surface-2 hover:bg-surface-3"
-                onClick={mobileNav.openConversations}
+                onClick={shell.openConversations}
               />
             ) : null}
             {/* `m-auto` 而不是 `justify-center`：内容比视口高时（窄屏 + 展开的附件条）
@@ -1492,26 +1517,25 @@ export function ChatConversation({ conversationId }: { conversationId: string })
           整屏被顶动。只加 `overflow: hidden` / `clip` 都压不住，`contain: paint` 才能把它从根滚动区隔离。
         */}
           <ResizablePanel
-            defaultSize="40%"
+            defaultSize="45%"
             minSize={320}
             className="h-full"
             style={{ overflow: 'hidden', contain: 'paint' }}
           >
-            {/* 对话区是 1:2:3 里的 2/5（相对内层分栏 40%），最小 320px 保住输入区与消息列 */}
+            {/* 对话区是「45 : 55」里的 45（相对内层分栏），最小 320px 保住输入区与消息列 */}
             {/*
-            左栏是**画布 + 白纸**两层（2026-11-21）：
-            外层 `padding` 留出页面底色（与左侧导轨同色的工作台），内层一张 `rounded-xl bg-card`
-            的白纸把页头 / tab 条 / 时间线 / 输入区整个装进去。
-            为什么这么分：原先页头、消息、输入框直接铺在页面底上，三者同色同层，
-            大屏看就是"一整片白"；白纸 + 画布是管理台既有的面层语言（列表页也是灰底白卡），
-            不需要边框、投影或渐变就能把这一栏立起来。
+            对话区是**一整张通栏的纸**（2026-12-03 晚改）：
+            原先（2026-11-21）是"灰底画布 + 内缩的圆角白纸"，用 `p-2 sm:p-3` 留出一圈缝隙。
+            那圈缝隙在窄栏里是"立体感"，在通栏工作台里就是**白丢的三面空间** —— 用户指着
+            上 / 左 / 右三条缝要求去掉（对比 DSH：三栏是齐平的，靠发丝线分界）。
+            现在：纸面直接顶到面板边缘，与左右两栏之间各一条 `border`（分栏手柄本身就是那根线），
+            层与层的区别交给纸色与导轨色的明度差，不再靠留白硬撑。
           */}
-            <div className="flex h-full min-h-0 flex-col bg-surface-3 p-2 sm:p-3">
-              <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-card">
-                <header className="flex min-w-0 items-center gap-2 px-3 pt-3 pb-2 sm:px-4">
-                  {/* 顶层「会话 / 管理」切换在全局顶栏里，这里不再放「回到管理台」图标 ——
-                  页头横向空间全部留给标题与模型选择；移动端仍留一个"会话列表"入口（抽屉） */}
-                  {isMobile && mobileNav ? (
+            <div className="flex h-full min-h-0 flex-col">
+              <div className="chat-paper flex min-h-0 flex-1 flex-col overflow-hidden">
+                <header className="flex min-w-0 items-center gap-2 px-4 pt-3 pb-2 sm:px-6">
+                  {/* 移动端：「会话列表」抽屉入口（桌面由左侧会话栏承担） */}
+                  {isMobile && shell ? (
                     /*
                     `IconText` 只有字形那么大（12px）—— 390px 上等于一个点不中的小点。
                     给它一个 32px 的方形热区（`size-8` + 居中 + 按键底色），手指才落得准。
@@ -1524,26 +1548,43 @@ export function ChatConversation({ conversationId }: { conversationId: string })
                       tooltip="会话列表"
                       aria-label="会话列表"
                       className="size-8 shrink-0 justify-center rounded-md bg-surface-2 hover:bg-surface-3"
-                      onClick={mobileNav.openConversations}
+                      onClick={shell.openConversations}
                     />
+                  ) : null}
+                  {/*
+                    会话栏收起后，导航入口挪到标题左边（用户口径：icon 都放在会话标题的左边）。
+                    顺序：展开会话栏 / 返回管理台 / 新建会话 —— 就是展开态左栏顶部那几个动作，
+                    收起后它们没有栏可待，只能在页头排一行。只在桌面 + 收起态出现。
+                  */}
+                  {!isMobile && shell?.sidebarCollapsed ? (
+                    <>
+                      <CollapsedNav onExpand={shell.expandSidebar} />
+                      <span aria-hidden className="h-4 w-px shrink-0 bg-border" />
+                    </>
                   ) : null}
                   <h1 className="min-w-0 flex-1 truncate font-heading text-base font-semibold sm:text-lg">
                     {isNew ? '新会话' : conversationQuery.data?.title || '会话'}
                   </h1>
+                  {/*
+                    页头只回答"这一屏是什么"，外加一个右栏开关。
+                    助手名（只有一个助手时它是常量）与 run id 都是辅助信息 ——
+                    按设计语言 §2.1「辅助内容收成一行小字放底部或角落」，run id 已经挪到
+                    输入框下沿的用量行（见 composer 的 footer），这里不再占第一行。
+                    多助手时那个下拉仍是功能入口，保留；单助手只留一个安静的名字。
+                  */}
                   {activeAgent ? (
-                    <Badge variant="secondary" className="hidden shrink-0 lg:inline-flex">
-                      {activeAgent.name}
-                    </Badge>
+                    agents.length > 1 ? (
+                      <div className="hidden shrink-0 lg:block">{agentSelect}</div>
+                    ) : (
+                      <span className="hidden shrink-0 text-xs text-muted-foreground lg:inline">
+                        {activeAgent.name}
+                      </span>
+                    )
                   ) : (
                     <Badge variant="outline" className="hidden shrink-0 lg:inline-flex">
                       未配置
                     </Badge>
                   )}
-                  {runId ? (
-                    <span className="hidden font-mono text-xs text-muted-foreground xl:inline">
-                      run {runId}
-                    </span>
-                  ) : null}
                   {status !== 'ready' ? (
                     <Badge
                       variant={status === 'error' ? 'destructive' : 'outline'}
@@ -1552,8 +1593,20 @@ export function ChatConversation({ conversationId }: { conversationId: string })
                       {status}
                     </Badge>
                   ) : null}
-                  {/* 右侧：复制会话 id + 换 agent + 右栏开关（页头在左栏里，这一排就落在 timeline 页头右侧） */}
+                  {/* 右侧：复制会话 id + 右栏开关（换 agent 的下拉已并到标题旁，页头这一排只留两个动作） */}
                   <div className="ml-auto flex items-center gap-2">
+                    {/* 会话栏收起后左栏整个没了，账号菜单只有这一个落点（展开时它在左栏底部） */}
+                    {!isMobile && shell?.sidebarCollapsed ? <AccountMenu compact /> : null}
+                    {/* 系统指令：一眼看这次运行用的是哪份提示词（弹窗，不展开右栏） */}
+                    <IconText
+                      icon={<ScrollTextIcon />}
+                      size="small"
+                      type="primary"
+                      className="hidden lg:inline-flex"
+                      tooltip="查看系统指令"
+                      aria-label="查看系统指令"
+                      onClick={() => setSystemPromptOpen(true)}
+                    />
                     {/* 新会话还没有 id（首轮发出后地址会换成真实 id，那时这个按钮才出现） */}
                     {!isNew ? (
                       <IconText
@@ -1566,7 +1619,6 @@ export function ChatConversation({ conversationId }: { conversationId: string })
                         onClick={copyConversationId}
                       />
                     ) : null}
-                    {agentSelect ? <div className="hidden lg:block">{agentSelect}</div> : null}
                     <Button
                       variant={(isMobile ? mobilePanelOpen : panelOpen) ? 'secondary' : 'outline'}
                       size="icon-sm"
@@ -1579,8 +1631,8 @@ export function ChatConversation({ conversationId }: { conversationId: string })
                       }
                       title={
                         (isMobile ? mobilePanelOpen : panelOpen)
-                          ? '隐藏右栏（系统指令 / 技能 / 任务 / 文件）'
-                          : '显示右栏（系统指令 / 技能 / 任务 / 文件）'
+                          ? '隐藏右栏（技能 / 任务 / 文件）'
+                          : '显示右栏（技能 / 任务 / 文件）'
                       }
                       onClick={togglePanel}
                     >
@@ -1588,6 +1640,41 @@ export function ChatConversation({ conversationId }: { conversationId: string })
                     </Button>
                   </div>
                 </header>
+
+                <Dialog open={systemPromptOpen} onOpenChange={setSystemPromptOpen}>
+                  {/*
+                    `sm:max-w-*` 必须写带 sm: 的：DialogContent 自带 `sm:max-w-sm`（384px），
+                    只写 `max-w-*` 会被那条媒体查询压回去 —— 第一版弹窗因此只有 384 宽。
+                    `bodyScroll={false}`：组件默认会再包一层 `overflow-y-auto`，而这里的内容
+                    要自己当滚动容器；两层滚动叠在一起时，内层的 `overflow-hidden` 会把溢出裁掉，
+                    外层就"看不到需要滚动"，于是整个弹窗滚不动（2026-12-03 反馈）。
+                    头部固定，正文单独滚动。
+                  */}
+                  <DialogContent
+                    bodyScroll={false}
+                    className="flex max-h-[85vh] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl"
+                  >
+                    <DialogHeader className="shrink-0 bg-surface-2 px-5 py-4">
+                      <DialogTitle>系统指令</DialogTitle>
+                    </DialogHeader>
+                    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+                      <div className="chat-paper rounded-lg p-3">
+                        {/*
+                          作用域跟着主区走：切到子助手 tab 时，这里给的是**子助手用的那份**
+                          （子会话快照 / 主 agent 原稿），与右栏原先的行为一致。
+                        */}
+                        <ScopedSystemPrompt
+                          client={client}
+                          conversationId={isNew ? undefined : conversationId}
+                          agentKey={agentKey ?? agentsQuery.data?.defaultAgentKey}
+                          activeRunId={
+                            activeSessionTab === MAIN_SESSION_TAB ? null : activeSessionTab
+                          }
+                        />
+                      </div>
+                    </div>
+                  </DialogContent>
+                </Dialog>
 
                 {errorText || error ? (
                   <Alert variant="destructive" className="mx-3 sm:mx-4">
@@ -1636,7 +1723,7 @@ export function ChatConversation({ conversationId }: { conversationId: string })
                       <ConversationContent
                         // 右侧给指示器留 48px（右边距 16 + tick 20 + 12 间隙），窄栏正文不从 mark 下面穿过去
                         className={cn(
-                          'mx-auto w-full max-w-4xl gap-5 px-3 py-4',
+                          'mx-auto w-full max-w-4xl gap-5 px-4 py-4 sm:px-6',
                           turns.length >= 2 && 'sm:pr-12',
                         )}
                       >
@@ -1716,7 +1803,7 @@ export function ChatConversation({ conversationId }: { conversationId: string })
                     优先级变成「消息列表先让位 → dock 自己滚动 → 输入区始终在底部」。
                     390 竖屏没有溢出，所以外观不变；这是给"矮视口"兜底的结构，不是尺寸调整。
                   */}
-                    <div className="mx-auto flex max-h-[55vh] min-h-0 w-full max-w-4xl flex-col gap-2 overflow-y-auto px-3 lg:shrink-0">
+                    <div className="mx-auto flex max-h-[55vh] min-h-0 w-full max-w-4xl flex-col gap-2 overflow-y-auto px-4 sm:px-6 lg:shrink-0">
                       {isSubConversation ? (
                         <div className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-muted-foreground">
                           这是子助手产生的子会话，只读展示；要让它继续工作，请回到父会话重新委派。
@@ -1749,7 +1836,7 @@ export function ChatConversation({ conversationId }: { conversationId: string })
 
                     <div
                       className={
-                        isSubConversation ? 'hidden' : 'mx-auto w-full max-w-4xl px-3 pb-3'
+                        isSubConversation ? 'hidden' : 'mx-auto w-full max-w-4xl px-4 pb-3 sm:px-6'
                       }
                     >
                       {composer}
@@ -1763,11 +1850,12 @@ export function ChatConversation({ conversationId }: { conversationId: string })
           {panelOpen && !isMobile ? (
             <>
               {/*
-              分隔条：**平时不画线** —— 右栏自己是一列白底，白与页面中灰的差已经说明边界，
-              再压一条 2px 的线就成了"多画了一道"。只剩 1px 的可拖拽热区（`after` 那条 4px 命中带
-              仍在），悬停 / 拖动时才亮主色，告诉用户"这里能拖"。
+              分隔条：**画一条发丝线**（2026-12-03 晚改）。
+              原先这里是透明的：右栏白底、对话区是灰底画布，白与灰本来就分得开。
+              画布留白去掉之后两边都是纸色，不画线就并成一整片了 —— 这条线现在同时是
+              "边界"与"可拖拽"的提示（悬停 / 拖动时亮主色）。
             */}
-              <ResizableHandle className="bg-transparent transition-colors data-[separator=hover]:bg-primary/60 data-[separator=active]:bg-primary" />
+              <ResizableHandle className="bg-border transition-colors data-[separator=hover]:bg-primary/60 data-[separator=active]:bg-primary" />
               <ResizablePanel
                 defaultSize={PANEL_WIDTH.default}
                 minSize={PANEL_WIDTH.min}
@@ -1778,15 +1866,14 @@ export function ChatConversation({ conversationId }: { conversationId: string })
               >
                 <ConversationRightPanel
                   client={client}
-                  // 新会话还没有 id：系统指令仍可看静态定义，技能 / 任务 / 文件给空态
+                  // 新会话还没有 id：技能 / 任务 / 文件给空态（系统指令在页头弹窗里看静态定义）
                   conversationId={isNew ? undefined : conversationId}
-                  agentKey={agentKey ?? agentsQuery.data?.defaultAgentKey}
                   // 技能 tab 从消息 parts 里取"激活过什么"：实时更新，不额外拉时间线
                   messages={viewMessages}
                   // 当前计划：任务 tab 与消息里的紧凑卡同源（会话页算好传进来）
                   plan={conversationPlan}
                   files={conversationQuery.data?.aiFiles ?? []}
-                  // 主区切到哪个子助手，右栏就换成它的旁证（系统指令 / 任务目标 + 清单 / 技能）
+                  // 主区切到哪个子助手，右栏就换成它的旁证（任务目标 + 清单 / 技能）
                   activeRunId={activeSessionTab === MAIN_SESSION_TAB ? null : activeSessionTab}
                   focus={panelFocus}
                 />
@@ -1821,7 +1908,6 @@ export function ChatConversation({ conversationId }: { conversationId: string })
               <ConversationRightPanel
                 client={client}
                 conversationId={isNew ? undefined : conversationId}
-                agentKey={agentKey ?? agentsQuery.data?.defaultAgentKey}
                 messages={viewMessages}
                 plan={conversationPlan}
                 files={conversationQuery.data?.aiFiles ?? []}
@@ -1895,5 +1981,40 @@ const QueuedRuns = ({
         </div>
       ))}
     </div>
+  )
+}
+
+/**
+ * 会话栏收起后的三个导航图标：展开会话栏 / 返回管理台 / 新建会话。
+ *
+ * 两处共用：常规会话的页头（标题左边）与空会话的左上角悬浮位 —— 空会话那一屏没有页头，
+ * 收起之后如果不给这组图标，就既回不去管理台、也展不开会话栏。
+ */
+function CollapsedNav({ onExpand }: { onExpand: () => void }) {
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="size-7 shrink-0"
+        onClick={onExpand}
+        title="展开会话栏"
+        aria-label="展开会话栏"
+      >
+        <PanelLeftOpenIcon className="size-4" />
+      </Button>
+      <BackToAdmin className="size-7 shrink-0" />
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="size-7 shrink-0"
+        nativeButton={false}
+        render={
+          <Link href={newConversationPath()} title="新建会话" aria-label="新建会话">
+            <PlusIcon className="size-4" />
+          </Link>
+        }
+      />
+    </>
   )
 }

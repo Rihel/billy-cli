@@ -26,7 +26,7 @@ export function PlanSummaryCard({
   const percent = total === 0 ? 0 : Math.round((done / total) * 100)
 
   return (
-    <div className="flex flex-col gap-1.5 rounded-md bg-surface-2 px-2.5 py-1.5">
+    <div className="flex flex-col gap-1.5 rounded-md border border-border/60 bg-surface-2 px-2.5 py-1.5">
       <div className="flex flex-wrap items-center gap-2">
         <ListTodoIcon className="size-4 shrink-0 text-muted-foreground" />
         {/*

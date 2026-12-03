@@ -5,14 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { UIMessage } from 'ai'
 import type { AgentFileNode, AgentRunDetailModel, AiSkillModel } from '@repo/shared'
 import { Badge, Button, cn, IconText, Markdown, toastError, toastSuccess } from '@repo/ui'
-import {
-  ChevronLeftIcon,
-  CopyIcon,
-  EyeIcon,
-  ListTodoIcon,
-  ScrollTextIcon,
-  SparklesIcon,
-} from 'lucide-react'
+import { ChevronLeftIcon, CopyIcon, EyeIcon, ListTodoIcon, SparklesIcon } from 'lucide-react'
 import type { ServerClient } from './data'
 import { loadWholeTimeline } from './data'
 import { conversationPlanOf, PlanPanel, type ConversationPlan } from './plan-panel'
@@ -25,14 +18,13 @@ import { subRunName } from './sub-agent-live'
 import { statusLabel } from './sub-agent-status'
 
 /** 右栏的入口（`focus` 与初始 view 都用它，避免各处写裸字符串） */
-export type RightPanelTab = 'system' | 'skills' | 'plan' | 'files' | 'workspace'
+export type RightPanelTab = 'skills' | 'plan' | 'files' | 'workspace'
 
 /** 右侧内容区的形态：前三段是会话旁证，`file` 是资源管理器里选中的文件 */
-type PanelView = 'system' | 'skills' | 'plan' | 'file'
+type PanelView = 'skills' | 'plan' | 'file'
 
 /** 旧的 tab 值 → 内容形态；`files` / `workspace` 落在资源管理器（没选文件时给空态） */
 const VIEW_OF_TAB: Record<RightPanelTab, PanelView> = {
-  system: 'system',
   skills: 'skills',
   plan: 'plan',
   files: 'file',
@@ -45,7 +37,8 @@ const VIEW_OF_TAB: Record<RightPanelTab, PanelView> = {
  * ## 形态与取舍
  *
  * 三栏按 **1:2:3** 分（会话列表 : 对话 : 右栏），右栏是主角，做成了资源管理器：
- * - 导航顶部是三个**会话旁证**入口（系统指令 / 技能 / 任务），点开在右侧看；
+ * - 导航顶部是两个**会话旁证**入口（技能 / 任务），点开在右侧看；**系统指令不在这一栏**
+ *   （2026-12-03：挪到会话页头的图标 + 弹窗，见 `chat-conversation.tsx` 的 `ScopedSystemPrompt`）；
  * - 下面两段**文件分组**直接展开文件树（会话文件 / 工作区），不再各占一个 tab：
  *   挑文件和看文件要在同一屏完成，每换一个文件弹一层窗是"查看器"而不是"资源管理器"；
  * - 点树里的文件，右侧**内嵌预览**（正文分支与预览弹窗共用 `FilePreviewBody`），
@@ -67,24 +60,22 @@ const VIEW_OF_TAB: Record<RightPanelTab, PanelView> = {
  *
  * ### 作用域
  *
- * 主区切到某个子 agent 的 tab（`activeRunId`）时，系统指令 / 技能 / 任务换成这个
+ * 主区切到某个子 agent 的 tab（`activeRunId`）时，技能 / 任务换成这个
  * **子助手的事实**；文件树仍是本会话共享的工作区（面板上注明这一点）。
  */
 export function ConversationRightPanel({
   client,
   conversationId,
-  agentKey,
   messages = [],
   plan = null,
   files = [],
   activeRunId = null,
-  defaultTab = 'system',
+  defaultTab = 'skills',
   focus = null,
 }: {
   client: ServerClient
-  /** 新会话还没有 id：系统指令仍可看静态定义，文件 / 工作区给空态 */
+  /** 新会话还没有 id：技能 / 任务给空态，文件 / 工作区也给空态 */
   conversationId?: string
-  agentKey?: string
   /** 会话消息（`useChat` 那份）：技能从 parts 里提取"激活过什么"，实时更新、不额外拉时间线 */
   messages?: UIMessage[]
   /** 这一会话的当前计划（会话页算好；没有任务清单时为 null） */
@@ -153,7 +144,7 @@ export function ConversationRightPanel({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-card">
+    <div className="chat-paper flex h-full min-h-0 flex-col">
       {/* 作用域提示：不写清楚，用户会以为右栏还是"这个会话"的信息 */}
       {scoped ? (
         <p className="shrink-0 border-b border-border/60 px-3 py-1.5 text-xs leading-4 text-muted-foreground">
@@ -176,12 +167,6 @@ export function ConversationRightPanel({
           )}
         >
           <nav aria-label="会话资源" className="min-h-0 flex-1 overflow-y-auto p-2">
-            <NavItem
-              icon={<ScrollTextIcon className="size-3.5 shrink-0 text-muted-foreground" />}
-              label="系统指令"
-              active={view === 'system'}
-              onClick={() => openView('system')}
-            />
             <NavItem
               icon={<SparklesIcon className="size-3.5 shrink-0 text-muted-foreground" />}
               label="技能"
@@ -230,17 +215,7 @@ export function ConversationRightPanel({
             <FilePreviewPane explorer={explorer} />
           ) : (
             <div className="flex min-h-0 flex-1 flex-col p-3">
-              {view === 'system' ? (
-                scoped ? (
-                  <SubAgentSystemPrompt client={client} scope={scope} />
-                ) : (
-                  <SystemPromptPanel
-                    client={client}
-                    conversationId={conversationId}
-                    agentKey={agentKey}
-                  />
-                )
-              ) : view === 'skills' ? (
+              {view === 'skills' ? (
                 scoped && scope.loading ? (
                   <ScopeLoading />
                 ) : scoped && scope.error ? (
@@ -265,7 +240,7 @@ export function ConversationRightPanel({
   )
 }
 
-/** 导航里的一项旁证入口（系统指令 / 技能 / 任务） */
+/** 导航里的一项旁证入口（技能 / 任务） */
 function NavItem({
   icon,
   label,
@@ -410,24 +385,6 @@ function ScopeLoading() {
 /** 子助手数据取不到时如实报错（不要静默退化成空态：空态会被读成"它没有这些信息"） */
 function ScopeError({ error }: { error: string }) {
   return <p className="text-xs text-destructive">加载失败：{error}</p>
-}
-
-/**
- * 子助手的**系统指令** tab：主 agent 现写 + 运行时追加的能力边界（最终文本）。
- *
- * 数据仍走 `POST /agent/instructions`（传**子会话 id**）：主会话与子会话的快照存在同一张时间线表里，
- * 服务端已经按"先快照、后目录"的次序取数 —— 前端不需要知道子助手的 `sub:<名字>` 不在 agent 目录里。
- */
-function SubAgentSystemPrompt({ client, scope }: { client: ServerClient; scope: SubAgentScope }) {
-  if (scope.loading) return <ScopeLoading />
-  if (scope.error) return <ScopeError error={scope.error} />
-  return (
-    <SystemPromptPanel
-      client={client}
-      conversationId={scope.conversationId ?? undefined}
-      draft={scope.promptDraft}
-    />
-  )
 }
 
 /**
@@ -599,6 +556,41 @@ function PlanRunsPanel({ plan }: { plan: ConversationPlan | null }) {
 }
 
 /**
+ * 按**当前主区作用域**取系统指令：主会话给本会话那份，子助手 tab 给这个子 run 那份。
+ *
+ * 2026-12-03：系统指令从右栏挪到页头的弹窗（用户口径），但作用域语义没变 ——
+ * 切到子助手 tab 时，弹窗里看到的必须是**子助手用的那份提示词**（它的子会话快照 /
+ * 主 agent 当初写的原稿），而不是主会话的。右栏那份 `SubAgentSystemPrompt` 因此并入这里，
+ * 只保留一个入口，免得两处各算一遍"现在看的是谁"。
+ */
+export function ScopedSystemPrompt({
+  client,
+  conversationId,
+  agentKey,
+  activeRunId,
+}: {
+  client: ServerClient
+  conversationId?: string
+  agentKey?: string
+  /** 主区当前选中的子 run（null = 主会话） */
+  activeRunId: string | null
+}) {
+  const scope = useSubAgentScope(client, activeRunId)
+  if (activeRunId !== null) {
+    if (scope.loading) return <ScopeLoading />
+    if (scope.error) return <ScopeError error={scope.error} />
+    return (
+      <SystemPromptPanel
+        client={client}
+        conversationId={scope.conversationId ?? undefined}
+        draft={scope.promptDraft}
+      />
+    )
+  }
+  return <SystemPromptPanel client={client} conversationId={conversationId} agentKey={agentKey} />
+}
+
+/**
  * 系统指令 tab：**只读**呈现 + 复制。
  *
  * 数据源与页头的说明完全同源（`POST /agent/instructions`）：
@@ -609,7 +601,7 @@ function PlanRunsPanel({ plan }: { plan: ConversationPlan | null }) {
  * 跑在"子会话落快照"之前。此时把 `request_snapshot.systemPrompt`（主 agent 原稿）摆出来并注明
  * **不含运行时追加的能力边界**，比只显示一句"没有记录"有用，也不冒充最终那份。
  */
-function SystemPromptPanel({
+export function SystemPromptPanel({
   client,
   conversationId,
   agentKey,
@@ -668,7 +660,7 @@ function SystemPromptPanel({
           className="min-h-8 lg:min-h-0"
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-auto rounded-md bg-surface-2 p-2.5">
+      <div className="min-h-0 flex-1 overflow-auto rounded-md bg-surface-2 p-2.5 [--scroll-hint-bg:var(--surface-2)]">
         {query.isLoading ? (
           <p className="text-xs text-muted-foreground">正在加载系统指令…</p>
         ) : query.isError ? (

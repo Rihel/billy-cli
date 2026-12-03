@@ -3,7 +3,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { AgentFileModel, AgentFileNode, AgentWorkspaceFile } from '@repo/shared'
-import { Badge, Button, cn, ConfirmAction, toastError, toastSuccess } from '@repo/ui'
+import {
+  Badge,
+  Button,
+  cn,
+  ConfirmAction,
+  SegmentedControl,
+  toastError,
+  toastSuccess,
+} from '@repo/ui'
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -823,24 +831,21 @@ function FilePreviewContent({
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {canToggleView ? (
-            <div className="mr-1 flex items-center rounded-md border border-border p-0.5">
-              <Button
-                size="sm"
-                variant={codeMode ? 'ghost' : 'secondary'}
-                className="h-6 px-2 text-[11px]"
-                onClick={() => setCodeMode(false)}
-              >
-                预览
-              </Button>
-              <Button
-                size="sm"
-                variant={codeMode ? 'secondary' : 'ghost'}
-                className="h-6 px-2 text-[11px]"
-                onClick={() => setCodeMode(true)}
-              >
-                代码
-              </Button>
-            </div>
+            /*
+              用共享的 `SegmentedControl`：轨道 `surface-3` + 选中 `brand/12` 品牌淡底。
+              原先这里是两个 Button 自己拼的（选中用 `secondary`），在纸面上只差 1.7% 明度，
+              等于没有选中态（2026-12-03 反馈「tab 切换的 active 背景色不明显」）。
+            */
+            <SegmentedControl
+              size="sm"
+              className="mr-1"
+              value={codeMode ? 'code' : 'preview'}
+              options={[
+                { value: 'preview', label: '预览' },
+                { value: 'code', label: '代码' },
+              ]}
+              onValueChange={(next) => setCodeMode(next === 'code')}
+            />
           ) : null}
           {canCopy ? (
             <Button
@@ -891,6 +896,7 @@ function FilePreviewContent({
         </div>
       </header>
 
+      {/* 正文贴边显示：外层的文件树已经有发丝线，再留 16px 会把代码往里缩一圈 */}
       <FilePreviewBody item={item} text={text} loading={loading} codeMode={codeMode} />
     </div>
   )
