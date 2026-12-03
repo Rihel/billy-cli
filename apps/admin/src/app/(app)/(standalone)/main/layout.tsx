@@ -1,7 +1,6 @@
 import { Suspense } from 'react'
 import type { ReactNode } from 'react'
 import { AdminAuthBoundary } from '../../../../components/AdminAuthBoundary'
-import { AppTopBar } from '../../../../components/AppTopBar'
 
 /**
  * **AI 会话页的独立布局**（只覆盖 `/main/ai/chat/**`）。
@@ -14,9 +13,19 @@ import { AppTopBar } from '../../../../components/AppTopBar'
  * 而会话页**自己已经有**页头（标题 / 模型选择 / 右栏开关）与会话列表栏 ——
  * 两层壳叠在一起，等于把最宝贵的竖直空间白送掉，也让"聊天"看着还像后台表单。
  *
- * **顶层导航靠共享顶栏 `AppTopBar`**：它横贯两棵树，"会话 / 管理"的切换因此在会话页上
- * 同样看得见、点得到 —— 不复用一条顶栏的话，这个独立布局就会变成一座孤岛
- * （原来只能靠列表栏里一个"返回管理台"按钮爬出去）。
+ * ## 2026-12-03：顶层导航从顶栏下沉到会话左栏
+ *
+ * 原先这里挂着共享顶栏 `AppTopBar`（`h-12`）：它确实解决了"独立布局变成孤岛"的问题，
+ * 但也让会话页多出一整条只放品牌 / 切换 / 账号的横栏 —— 用户对比 DSH 桌面端后指出
+ * 这条横栏是"看着不舒服"的一部分（同一屏里它既不承载内容，又把内容整体下压 48px）。
+ *
+ * 现在：品牌、会话 / 管理切换、主题、账号全部收进**会话左栏**（`chat/layout.tsx`：
+ * 顶部品牌 + 切换、底部主题 + 账号），会话页因此是"一条竖栏 + 一张纸"，
+ * 内容区不再被顶栏压一行。**入口仍然常驻**：左栏收起时留 56px 图标栏，
+ * 手机上在「会话列表」抽屉里给同样的入口 —— 独立布局不会变成孤岛，这条约束没变。
+ *
+ * 技能画布（`(canvas)`）后来也去掉了顶栏；管理台更早就没有它 —— 现在**没有任何布局树挂 `AppTopBar`**，
+ * 该组件已于 2026-12-04 删除，导航只在侧栏 / 会话左栏 / 技能编辑器工具条三处。
  *
  * 鉴权不能漏：这里复用与管理台**同一份** `AdminAuthBoundary`（守卫只有一份实现），
  * 并且照旧导出 `dynamic = 'force-dynamic'`（它读 cookies）。
@@ -27,9 +36,8 @@ export default function StandaloneAiLayout({ children }: { children: ReactNode }
   return (
     <AdminAuthBoundary>
       <div className="flex h-dvh w-screen flex-col overflow-clip bg-background">
-        <AppTopBar />
-        {/* `chat-type-scale`：会话页整棵子树的字号基准是 12px（见 app/globals.css 的说明）。
-         **只包内容区、不包顶栏** —— 顶栏是全局导航，跟管理台用同一套字号。 */}
+        {/* `chat-type-scale`：会话页整棵子树的字号基准是 14px（见 app/globals.css 的说明）。
+        现在整棵树都在这个基准下（顶栏已取消，没有"全局导航用另一套字号"的例外了）。 */}
         {/*
           内容容器用 `overflow-clip` 而不是 `overflow-hidden`：
           hidden 会留下一个**可被程序滚动**的滚动容器（focus / scrollIntoView 能改 scrollTop，

@@ -23,8 +23,9 @@ export type AppHeaderProps = Partial<{} & ComponentProps<'div'>>
 /**
  * **分区页头**（只有管理台有）：折叠按钮 + 当前页标题。
  *
- * 顶层切换（会话 / 管理）、主题、账号都在全局顶栏（`AppTopBar`）里 —— 一条顶栏横贯两棵树，
- * 这里只回答"我现在在管理台的哪一页"，比顶栏矮一档（44px），不跟顶栏抢视觉重量。
+ * 2026-12-03 晚起，管理台**没有**全局顶栏了（品牌 / 会话入口 / 账号 / 主题都收进了 `AppSider`），
+ * 所以这 44px 的页头就是内容区最上面那一条 —— 它只回答"我现在在管理台的哪一页"，
+ * 不再有"比顶栏矮一档"这层关系。
  */
 export const AppHeader = ({ className, ...props }: AppHeaderProps) => {
   const pathname = usePathname()

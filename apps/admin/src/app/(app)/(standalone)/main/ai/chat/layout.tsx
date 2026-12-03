@@ -19,12 +19,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  IconText,
   ModalForm,
-  RefreshButton,
   Sheet,
   SheetContent,
   SheetTitle,
-  cn,
   toastSuccess,
   useDisclosure,
   useIsMobile,
@@ -48,19 +47,16 @@ import {
   ResizablePanelGroup,
   usePanelRef,
 } from '@repo/ui/components/ui/resizable.tsx'
-import {
-  FolderPlusIcon,
-  PanelLeftCloseIcon,
-  PanelLeftOpenIcon,
-  PlusIcon,
-  RefreshCwIcon,
-} from 'lucide-react'
+import { FolderPlusIcon, PanelLeftCloseIcon, PlusIcon, RefreshCwIcon } from 'lucide-react'
 import { useServerClient } from '@/lib/server-client'
 import { useAuthStore } from '@/stores/auth.store'
+import { AccountMenu, AppBrand } from '@/components/AppNav'
+import { ThemeToggle } from '@/components/ThemeToggle'
 import { conversationPath, newConversationPath, CHAT_ROOT } from './routes'
 import { CreateWorkspaceDialog } from '@/components/create-workspace-dialog'
-import { ChatMobileNavContext } from './mobile-nav-context'
+import { ChatShellContext } from './chat-shell-context'
 // 会话列表主体（桌面侧栏 + 手机抽屉共用一份，见该文件顶部说明）
+import { BackToAdmin } from './back-to-admin'
 import { ConversationGroupList } from './conversation-list'
 
 /**
@@ -83,10 +79,11 @@ import { ConversationGroupList } from './conversation-list'
  */
 
 /**
- * 会话列表栏的默认 / 最小 / 最大宽度。
+ * 会话栏的默认 / 最小 / 最大宽度。
  *
- * **默认按三栏 1:2:3 的比例给**（会话列表 = 1/6 ≈ 16.67%），窗口变宽时按比例吸收；
- * 最小 / 最大仍用像素收口：180px 以下标题全被截断，420px 以上列表只剩空白。
+ * **默认 1/6（≈16.67%）**，窗口变宽时按比例吸收；最小 / 最大仍用像素收口：
+ * 180px 以下标题全被截断，420px 以上列表只剩空白。内层的「对话 : 右栏」按 45:55 分
+ * （见 `chat-conversation.tsx`），三栏合起来大约是 1 : 2.25 : 2.75。
  */
 const SIDEBAR_WIDTH = { default: '16.67%', min: 180, max: 420 } as const
 
@@ -404,9 +401,34 @@ export default function ChatLayout({ children }: { children: ReactNode }) {
     setSidebarCollapsed(false)
   }
 
+  /**
+   * 收起判据 = **比最小展开宽度还窄**（不再是"等于某个导轨宽度"）：
+   * 收到 0 才算收起，0<w<180 这一小段是拖拽过程中的过渡态。
+   *
+   * 为什么还要 `snapTimer`：分栏库在拖拽松手时不一定每回都吸附到 `collapsedSize`，
+   * 实测出现停在 ~70px 的情况 —— 那会留下一条既不是会话栏、也不是收起态的空白窄条。
+   * 所以**宽度停住 160ms 后仍在过渡带里**就主动收成 0；每次 resize 都清掉定时器，
+   * 正常拖动过程中不会误触发。
+   */
+  const snapTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const handleSidebarResize = (panelSize: { inPixels: number }) => {
+    const width = panelSize.inPixels
+    setSidebarCollapsed(width < SIDEBAR_WIDTH.min - 4)
+    if (snapTimer.current) clearTimeout(snapTimer.current)
+    if (width > 4 && width < SIDEBAR_WIDTH.min - 4) {
+      snapTimer.current = setTimeout(() => sidebarRef.current?.collapse(), 160)
+    }
+  }
+
   return (
     <>
-      <ChatMobileNavContext.Provider value={{ openConversations: () => setMobileListOpen(true) }}>
+      <ChatShellContext.Provider
+        value={{
+          openConversations: () => setMobileListOpen(true),
+          sidebarCollapsed,
+          expandSidebar,
+        }}
+      >
         <>
           <ResizablePanelGroup orientation="horizontal" className="h-full w-full">
             {/* 左：会话列表（拖右缘改宽度）。面板自身不滚动 —— 滚动交给列表，否则会出现第二条滚动条 */}
@@ -419,9 +441,7 @@ export default function ChatLayout({ children }: { children: ReactNode }) {
                   defaultSize={SIDEBAR_WIDTH.default}
                   minSize={SIDEBAR_WIDTH.min}
                   maxSize={SIDEBAR_WIDTH.max}
-                  onResize={(panelSize: { inPixels: number }) =>
-                    setSidebarCollapsed(panelSize.inPixels < 2)
-                  }
+                  onResize={handleSidebarResize}
                   className="h-full"
                   // 把高度钉死：分栏库给内容层的是 max-height，不是 height；不显式给 100% 时
                   // 内容层可能按内容撑开，内部 overflow-y-auto 就永远不出现滚动条
@@ -429,30 +449,69 @@ export default function ChatLayout({ children }: { children: ReactNode }) {
                 >
                   {sidebarCollapsed ? null : (
                     <aside className="flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden bg-surface-3 p-3">
-                      {/* 顶层「会话 / 管理」切换在全局顶栏里（两棵布局树共用一条）——
-                    列表栏不再自带「返回管理台」入口，这一行只放会话自己的操作，
-                    省下来的一行高度全给会话列表（会话页最紧的就是竖直空间） */}
-                      <div className="flex items-center gap-2">
-                        {/* 会话在工作区下建（每个文件夹的「+」）；这里统一入口是「新建工作区」 */}
-                        <Button
-                          size="sm"
-                          className="min-w-0 flex-1 justify-center gap-1.5"
-                          onClick={() => setCreateWorkspaceOpen(true)}
-                        >
-                          <PlusIcon className="size-3.5" />
-                          新建工作区
-                        </Button>
-                        <RefreshButton onClick={() => void conversationsQuery.refetch()} />
+                      {/*
+                        顶部：返回 + 品牌 + 收起。**全局顶栏在会话页取消了**（2026-12-03）——
+                        回管理台的入口与账号从那条横栏下沉到这一竖栏，换来的是对话区
+                        整整多出 48px 竖直空间，也不再"一屏里两条导航"。
+                        最左是「← 返回管理台」：**它是回管理分区唯一的常驻入口**。
+                        点品牌**不跳转**（`href={null}`）：回管理台走左边那个箭头，
+                        再让点 logo 也跳出去就是两个入口做同一件事。
+                      */}
+                      <div className="flex shrink-0 items-center gap-1">
+                        <BackToAdmin className="size-7 shrink-0" />
+                        <AppBrand href={null} className="min-w-0 flex-1 px-1" />
                         <Button
                           variant="ghost"
                           size="icon-sm"
+                          className="size-7 shrink-0"
                           onClick={collapseSidebar}
-                          title="收起会话列表"
-                          aria-label="收起会话列表"
+                          title="收起会话栏"
+                          aria-label="收起会话栏"
                         >
                           <PanelLeftCloseIcon className="size-3.5" />
                         </Button>
                       </div>
+
+                      {/*
+                        主操作：**新建会话**。侧栏里只该有这一个实心按钮 ——
+                        「新建工作区」是低频配置动作，收到下面分组标题右侧的图标里
+                        （原先反过来：低频的占着实心按钮，最高频的新建会话藏在每个工作区的 hover「+」里）。
+                      */}
+                      <Button
+                        size="sm"
+                        className="w-full shrink-0 justify-center gap-1.5"
+                        nativeButton={false}
+                        render={
+                          <Link href={newConversationPath()}>
+                            <PlusIcon className="size-3.5" />
+                            新建会话
+                          </Link>
+                        }
+                      />
+
+                      {/* 分组标题行：新建工作区 / 刷新两个图标入口 */}
+                      <div className="flex shrink-0 items-center gap-0.5 pl-1">
+                        <span className="min-w-0 flex-1 text-[11px] font-medium text-muted-foreground">
+                          工作区
+                        </span>
+                        <IconText
+                          icon={<FolderPlusIcon />}
+                          size="small"
+                          tooltip="新建工作区"
+                          aria-label="新建工作区"
+                          className="size-6 shrink-0 justify-center rounded-md text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+                          onClick={() => setCreateWorkspaceOpen(true)}
+                        />
+                        <IconText
+                          icon={<RefreshCwIcon />}
+                          size="small"
+                          tooltip="刷新会话列表"
+                          aria-label="刷新会话列表"
+                          className="size-6 shrink-0 justify-center rounded-md text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+                          onClick={() => void conversationsQuery.refetch()}
+                        />
+                      </div>
+
                       {/* 列表不画外框也不画行分隔线：选中 / 悬停用底色区分，分隔交给中间那根分隔条 */}
                       <div
                         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
@@ -487,49 +546,35 @@ export default function ChatLayout({ children }: { children: ReactNode }) {
                         />
                       </div>
                       {isNewRoute || isRoot ? (
-                        <p className="px-1 text-xs text-muted-foreground">
+                        <p className="shrink-0 px-1 text-[11px] text-muted-foreground">
                           新会话：发出第一条消息后自动建立
                         </p>
                       ) : null}
+
+                      {/* 底部：账号 + 主题。原来在顶栏右上角，跟着顶栏一起下沉到这里 */}
+                      <div className="flex shrink-0 items-center gap-1 border-t border-border/60 pt-2">
+                        <AccountMenu className="min-w-0 flex-1" />
+                        <ThemeToggle />
+                      </div>
                     </aside>
                   )}
                 </ResizablePanel>
 
                 {/* 分隔条：1px 发丝线，左右各 2px 的命中区（悬停 / 拖动时高亮，键盘也能调） */}
-                <ResizableHandle className="bg-surface-3 transition-colors data-[separator=hover]:bg-primary/40 data-[separator=active]:bg-primary" />
+                <ResizableHandle className="bg-border transition-colors data-[separator=hover]:bg-primary/40 data-[separator=active]:bg-primary" />
               </>
             )}
 
             {/* 右：对话区（由具体路由渲染：新会话 / 某个会话） */}
             <ResizablePanel minSize="40%" className="h-full" style={{ overflow: 'hidden' }}>
-              <div className="relative h-full">
-                {!isMobile && sidebarCollapsed ? (
-                  <Button
-                    variant="outline"
-                    size="icon-sm"
-                    className="absolute top-3 left-3 z-20 bg-surface-1 shadow-sm"
-                    onClick={expandSidebar}
-                    title="展开会话列表"
-                    aria-label="展开会话列表"
-                  >
-                    <PanelLeftOpenIcon className="size-3.5" />
-                  </Button>
-                ) : null}
-                {/*
+              {/*
                 **这一层不再加内边距**：右栏改成一列通顶白底（`p-4` 会在它上下右都留一圈灰边，
                 实测截图就是那圈"间距"）。内边距下沉到会话页的左栏自己身上（见 `chat-conversation`），
                 于是右栏可以贴到窗口的上 / 右 / 下边缘。
-                `pl-11` 只在会话列表收起时生效：那 44px 是给浮出来的「展开列表」按钮让位的。
+                「展开会话栏」按钮不再浮在这里：它回到了 56px 导轨的第一格（见上面的 `nav`），
+                所以这里也不用再给浮按钮让位（原来的 `pl-11` 一起去掉了）。
               */}
-                <section
-                  className={cn(
-                    'flex h-full min-w-0 flex-col',
-                    !isMobile && sidebarCollapsed && 'pl-11',
-                  )}
-                >
-                  {children}
-                </section>
-              </div>
+              <section className="flex h-full min-w-0 flex-col">{children}</section>
             </ResizablePanel>
           </ResizablePanelGroup>
 
@@ -547,10 +592,16 @@ export default function ChatLayout({ children }: { children: ReactNode }) {
                     抽屉本来就只有"点遮罩 / 点会话"两条出路，关闭键再不可见就真的像卡住了。
                     这里用普通 div 复刻同样的视觉（44px 高、发丝线、左右 16px）。
                   */}
-                  <div className="flex shrink-0 items-center border-b border-border px-4 py-3">
+                  <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-3">
+                    <BackToAdmin
+                      className="size-8 shrink-0"
+                      onNavigate={() => setMobileListOpen(false)}
+                    />
+                    <AppBrand href={null} showName={false} />
                     <SheetTitle>会话列表</SheetTitle>
                   </div>
                   <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
+                    {/* 手机上没有顶栏也没有左栏：返回入口在标题栏最左，账号与主题在抽屉底部 */}
                     {/*
                       入口行：新建会话（主）/ 新建工作区 / 刷新。
                       为什么「新建工作区」必须在抽屉里：工作区是会话的容器，而手机上原先只有
@@ -632,6 +683,11 @@ export default function ChatLayout({ children }: { children: ReactNode }) {
                         deleteWorkspacePending={removeWorkspace.isPending}
                       />
                     </div>
+                    {/* 抽屉底部：账号与主题（手机上顶栏已取消，这里是唯一入口） */}
+                    <div className="flex shrink-0 items-center gap-1 border-t border-border pt-2">
+                      <AccountMenu className="min-w-0 flex-1" />
+                      <ThemeToggle />
+                    </div>
                   </div>
                 </SheetContent>
               </Sheet>
@@ -687,7 +743,7 @@ export default function ChatLayout({ children }: { children: ReactNode }) {
             </DialogContent>
           </Dialog>
         </>
-      </ChatMobileNavContext.Provider>
+      </ChatShellContext.Provider>
       <CreateWorkspaceDialog
         open={createWorkspaceOpen}
         onOpenChange={setCreateWorkspaceOpen}

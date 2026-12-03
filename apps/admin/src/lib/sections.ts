@@ -1,7 +1,7 @@
 import { Pages } from './constants'
 
 /**
- * 管理台的**顶层分区**（由全局顶栏 `AppTopBar` 呈现）。
+ * **顶层分区**（会话 / 管理）：由侧栏顶部的 `SectionSwitch` 呈现（顶栏已于 2026-12-03/04 全树移除）。
  *
  * - `chat`：会话工作台（AI 对话，`/main/ai/chat/**`）；
  * - `console`：管理台（控制台 / AI 配置 / 运维监控 / 系统设置，以及用户中心等其余页面）。
