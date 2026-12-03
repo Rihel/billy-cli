@@ -64,7 +64,7 @@
 | [dev-session-log](dev-session-log.md) | 开发会话记录在 `~/.dsh/sessions/`，zstd + JSONL，可直接统计调用与用量 | 抽核 | 2026-10-25 |
 | [token-cost-model](token-cost-model.md) | skill 只占工具输出 1%–3%，成本主项是「调用次数 × 累积上下文」 | 免核 | 2026-10-25 |
 | [ai-subagent-card-state](ai-subagent-card-state.md) | 子助手卡状态以库里子 run 为终态权威；实时块会停在起跑快照（父流关闭 / 唤醒轮清空），历史 part 的 status 也是起跑快照 | 必核 | 2026-11-15 |
-| [ai-chat-render-state](ai-chat-render-state.md) | 会话页按 part 类型增量归约成渲染单元；逐帧增量走 transient（后端不改），渲染期不再扫 parts；子 agent 过程在主区 tab 条（右栏已无该 tab） | 抽核 | 2026-11-15 |
+| [ai-chat-render-state](ai-chat-render-state.md) | 会话页按 part 类型增量归约成渲染单元；逐帧增量走 transient（后端不改），渲染期不再扫 parts；子 agent 过程在主区 tab 条（主会话 + 当前子助手 + 「子助手 N」下拉，右栏已无该 tab）；用量明细收进点击气泡 | 抽核 | 2026-12-03 |
 | [ai-chat-right-panel](ai-chat-right-panel.md) | 右栏是资源管理器：导航项（系统指令/技能/任务 + 两棵文件树）按 `activeRunId` 换作用域，文件仍按根会话；预览顶栏「全屏」开旧弹窗（带文件树/顶栏/底栏），纯内容全屏在弹窗内 | 必核 | 2026-11-30 |
 | [ai-chat-route-remount](ai-chat-route-remount.md) | 会话页 `new → 真实 id` 的 replace 会重挂载页面子树，`useState` 全丢（选择类状态要存 React 之外） | 抽核 | 2026-10-27 |
 | [ai-memory-module](ai-memory-module.md) | 短期 thread 落 Redis（按 token 预算、定时清理、续跑回灌）、长期 `ai_memories`；注入走 system 消息 + 快照记 ids | 抽核 | 2026-11-14 |
@@ -104,7 +104,7 @@
 | [ai-tool-effect-ledger](ai-tool-effect-ledger.md) | 工具副作用台账：按 `(runId, toolCallId)` 去重，`ai_tool_effects` 四态；分级用契约既有 `risk + idempotent`，不可逆副作用永不自动重跑 | 必核 | 2026-11-22 |
 | [ai-capability-gateway](ai-capability-gateway.md) | 本地口径：一个进程 = 一个服务 `common`（17 能力）；装饰器定义；登记 HTTP 只在 internal-sdk；protocol / inputSchema 全链路；admin 页与 toast `z-[100]` | 必核 | 2026-11-18 |
 | [runtime-cleanup](runtime-cleanup.md) | runtime 只做编排：能力定义/执行体已删、工具面来自能力目录、外部服务搜到才下发、授权只剩 key | 必核 | 2026-11-20 |
-| [engine-v2](engine-v2.md) | 引擎 v2：RunExecutor 返回 RunExecution、AGENT_ENGINE_V2 开关、接缝 token/getter、薄 loop 不接主路径 | 必核 | 2026-11-28 |
+| [engine-v2](engine-v2.md) | 引擎 v2：RunExecutor 返回 RunExecution、v2 唯一路径（无灰度开关 / v1 回退）、接缝 token/getter、薄 loop 不接主路径 | 必核 | 2026-12-03 |
 | [runtime-layout](runtime-layout.md) | runtime 按域分目录；chat.service 3847→3028，8 个模块抽出、看护统一 | 必核 | 2026-11-28 |
 | [ai-run-queue](ai-run-queue.md) | 异步子 agent 的会话 run 队列：新表、优先级、dedupe、当前实施边界 | 抽核 | 2026-11-15 |
 | [run-fencing](run-fencing.md) | durable run 的 `run_ownership` 租约与 generation 校验；旧执行者写入抛 RunFenceConflictError | 必核 | 2026-11-22 |
@@ -121,7 +121,7 @@
 | [app-start-standalone](app-start-standalone.md) | standalone 下 `next start` 不兼容；统一走 `scripts/start-standalone.ts`，本地端口 9840/9845 | 必核 | 2026-11-13 |
 | [sse-transport](sse-transport.md) | AI 会话输出走 Redis pub/sub 定向频道（clientId 存 Redis 进度 Hash）；载荷是 AG-UI 事件，增量 100ms 合并、补发按 rev；心跳两段（runtime 体 15s + main 出口空闲 15s） | 抽核 | 2026-11-22 |
 | [main-runtime-split](main-runtime-split.md) | 拆分后的边界：main 9989 控制面 + runtime 9990 执行面、内部接口、Kafka 回传、配置事件；6 条已知缺口 | 必核 | 2026-11-14 |
-| [admin-shell-layout](admin-shell-layout.md) | admin 三棵布局树共用一条顶栏（会话 / 管理）；共享 Sidebar 是 fixed，侧栏必须行内 top/height 下移 | 必核 | 2026-11-15 |
-| [admin-chat-mobile](admin-chat-mobile.md) | 会话页手机端（<1024）：两个 Sheet 抽屉 + base/lg 双档；`SheetHeader` 压关闭键、hover-only 入口不可达、placeholder/热区/缩进口径 | 抽核 | 2026-11-21 |
+| [admin-shell-layout](admin-shell-layout.md) | admin 三棵树两套导航落点：管理台/画布用顶栏，会话页无顶栏、导航在左栏（收起态 56px 导轨）；共享 Sidebar 是 fixed，管理台侧栏必须行内 top/height 下移；会话页字号基准 14px | 必核 | 2026-12-03 |
+| [admin-chat-mobile](admin-chat-mobile.md) | 会话页手机端（<1024）：两个 Sheet 抽屉 + base/lg 双档；`SheetHeader` 压关闭键、hover-only 入口不可达、placeholder/热区/缩进口径；字号基准 14px | 抽核 | 2026-12-03 |
 | [ai-resume-fence](ai-resume-fence.md) | `abortRunStream` 默认 `fenceResume: true`：挂起期间 abort = 永久放弃可恢复性；续跑又挂起时必须跳过它 | 必核 | 2026-11-17 |
 | [ai-timeline-part-id](ai-timeline-part-id.md) | text / reasoning 行必须带 `payload.id`（流式 + 非流式两条写入路径）；老数据 2,465 行缺 id 但全在终态 run，不回填 | 必核 | 2026-11-17 |

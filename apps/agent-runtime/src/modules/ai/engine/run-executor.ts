@@ -2,7 +2,6 @@ import { Inject, Injectable, Optional } from '@nestjs/common'
 import { AppLogger } from '@repo/kits'
 import { RunStatus, type AgentRunSnapshotModel, type AgentRunStopResultModel } from '@repo/shared'
 import type { RunEntity } from '@repo/db'
-import { AgentConfig, type AgentConfig as AgentConfigValue } from '../foundation/config.js'
 import { AgentChatService } from '../runtime/agent/chat.service.js'
 import { StreamTurnService } from '../runtime/agent/turns/stream-turn.service.js'
 import { ResumeTurnService } from '../runtime/agent/turns/resume-turn.service.js'
@@ -42,20 +41,19 @@ const PUMP_HEARTBEAT_MS = 15_000
 /**
  * Engine 的执行入口（Host 适配器）。
  *
- * 两种模式（`AGENT_ENGINE_V2`）：
- * - **v2（默认）**：`start` / `resume` 返回 `RunExecution`（事件流 + 结果），
- *   controller 只消费事件；记录 / 收尾仍由执行体完成，wire format 不变。
- * - **v1（回退）**：直接把命令转给 `AgentChatService`，沿用旧的直写 response 路径。
+ * 只有一条路径：`start` / `resume` 返回 `RunExecution`（事件流 + 结果），
+ * controller 只消费事件；记录 / 收尾仍由执行体完成，wire format 不变。
  *
- * 为什么保留 v1：灰度期需要一键回退。两条路径复用同一份执行体，行为等价。
+ * 不保留直写 response 的旧路径与灰度开关：当前无生产环境，出问题靠回滚代码，
+ * 不靠线上切开关。
  */
 @Injectable()
 export class RunExecutor {
   constructor(
     @Inject(AgentChatService) private readonly chat: AgentChatService,
-    // 以下三个在手工构造（测试 / 脚本）时可以缺省：缺省 = 关闭 v2、走直写路径
+    // 以下在手工构造（测试 / 脚本）时可以缺省：start / startStream 需要 streamTurn，
+    // resume / resumeStream 需要 resumeTurn，startOnce 需要 chatTurn
     @Optional() @Inject(RunRepository) private readonly runs?: RunRepository,
-    @Optional() @Inject(AgentConfig) private readonly config?: AgentConfigValue,
     @Optional() @Inject(AppLogger) private readonly logger?: AppLogger,
     @Optional() @Inject(EngineTelemetry) private readonly telemetry?: EngineTelemetry,
     // 首轮流式入口：chat.service 已把它拆出去；手工构造（测试）可缺省
@@ -73,22 +71,12 @@ export class RunExecutor {
     return this.chatTurn.chat(caller.id, command.input, caller.isAdmin)
   }
 
-  /** 流式一轮：v2 走 RunExecution，v1 直写 response */
+  /** 流式一轮：建执行句柄，再把事件泵到 SSE 响应 */
   async startStream(
     caller: EngineCaller,
     command: StartRunCommand,
     response: StreamResponseLike,
   ): Promise<void> {
-    if (!this.config?.engineV2) {
-      if (!this.streamTurn) throw engineError('engine_internal', 'StreamTurnService 未注入')
-      return this.streamTurn.chatStream(
-        caller.id,
-        command.input,
-        response,
-        caller.isAdmin,
-        command.clientId,
-      )
-    }
     const execution = await this.start(caller, command)
     await this.pump(execution, response)
   }
@@ -99,16 +87,6 @@ export class RunExecutor {
     command: ResumeRunCommand,
     response: StreamResponseLike,
   ): Promise<void> {
-    if (!this.config?.engineV2) {
-      if (!this.resumeTurn) throw engineError('engine_internal', 'ResumeTurnService 未注入')
-      return this.resumeTurn.resumeChat(
-        caller.id,
-        command.input,
-        response,
-        caller.isAdmin,
-        command.clientId,
-      )
-    }
     const execution = await this.resume(caller, command)
     await this.pump(execution, response)
   }

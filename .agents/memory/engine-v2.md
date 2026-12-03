@@ -1,13 +1,13 @@
 # engine v2：RunExecutor / RunExecution / 能力接缝
 
-> **查证优先级：必核** —— 关键文件、开关与事件形态；改 `engine/` 或 `chat.service` 后重核。
+> **查证优先级：必核** —— 关键文件、执行路径与事件形态；改 `engine/` 或 `chat.service` 后重核。
 
-## 结论（2026-11-28）
+## 结论（2026-12-03）
 
-- v2 开关 `AGENT_ENGINE_V2`（默认 `true`）：`app-config.ts` → `AgentConfig.engineV2`；
-  `false` 时 `RunExecutor` 直接把命令转给 `AgentChatService`（旧的直写 response 路径）。
-- `RunExecutor.start/resume` 返回 `RunExecution`（`events` + `result`）；`RunEventSink`
-  把执行体写的 SSE 帧收成 `AsyncIterable`。执行体 `emitAgUi` 出来的是 encode 后的
+- **没有灰度开关**：`AGENT_ENGINE_V2` / `AgentConfig.engineV2` 已删除，`RunExecutor` 只有一条路径。
+  `start/resume` 返回 `RunExecution`（`events` + `result`）；`startStream/resumeStream`
+  建执行句柄后把事件泵到 SSE 响应。旧的直写 response v1 路径已删除。
+- `RunEventSink` 把执行体写的 SSE 帧收成 `AsyncIterable`。执行体 `emitAgUi` 出来的是 encode 后的
   `RUN_FINISHED`，**不是** `__run_end__` 裸帧；sink 的 marker 分支只兜底补发 / 测试。
 - 能力接缝 token 在 `engine/tokens.ts`，适配器在 `engine/adapters/*`；`chat.service` 用
   `streams` / `toolFace` getter 回落到具体服务 —— 手工构造（测试 / 脚本）不注入端口也照常跑。
@@ -24,18 +24,19 @@
 
 ## 依据
 
-2026-11-28 第二轮落地；`apps/agent-runtime/test/engine-*.test.ts` 6 个文件覆盖。
+2026-11-28 落地；2026-12-03 删除灰度开关与 v1 回退。`apps/agent-runtime/test/engine-*.test.ts`
+8 个文件覆盖。
 
 ## 核对命令
 
 ```bash
 ls apps/agent-runtime/src/modules/ai/engine apps/agent-runtime/src/modules/ai/engine/adapters
-grep -n "engineV2" apps/agent-runtime/src/app-config.ts apps/agent-runtime/src/modules/ai/core/config.ts
-grep -n "engine.run.start\|engine_run_start" apps/agent-runtime/src/modules/ai/engine/engine-telemetry.ts
+grep -n "startStream\|resumeStream" apps/agent-runtime/src/modules/ai/engine/run-executor.ts
+grep -rn "AGENT_ENGINE_V2\|engineV2" apps/agent-runtime/src || echo "无灰度开关（预期）"
 cd apps/agent-runtime && pnpm exec vitest run test/engine-
 ```
 
 ## 失效信号
 
-移除 `AGENT_ENGINE_V2` / 端口 getter 被删 / `MastraAgentLoop` 改为默认主路径 /
+重新引入 `AGENT_ENGINE_V2` / 恢复直写 response 的 v1 路径 / `MastraAgentLoop` 改为默认主路径 /
 `MastraModelClient` 不再包 AI SDK 实例；任一出现回来改卡片。

@@ -36,14 +36,6 @@ export interface AgentConfig {
   contextModelWindows: Record<string, number>
   /** 是否开启可恢复执行（durable）：逐步落快照，崩溃后可从快照续跑 */
   durableEnabled: boolean
-  /**
-   * 是否启用引擎 v2 执行路径（RunExecutor → AgentLoop → 能力接缝）。
-   *
-   * `false` 时 RunExecutor 直接把命令转给 `AgentChatService`（旧路径，行为不变）；
-   * `true` 时 RunExecutor 建 `RunExecution`（事件流 + 结果）并经 `AgentLoop` 驱动，
-   * 记录 / 恢复 / 观测统一走引擎层。灰度期可随时用 `AGENT_ENGINE_V2=false` 回退。
-   */
-  engineV2: boolean
   /** 心跳超时（ms）：超过即认为这一轮已无人管 */
   heartbeatTimeoutMs: number
   /** 单轮总时长上限（ms） */

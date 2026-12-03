@@ -73,14 +73,7 @@ const makeRuns = () =>
 describe('RunExecutor v2 的 SSE 泵（wire format 不变）', () => {
   it('v2 下事件按 AG-UI 帧写回响应，收尾自动 end', async () => {
     const chat = makeChat()
-    const executor = new RunExecutor(
-      chat,
-      makeRuns(),
-      { engineV2: true } as never,
-      undefined,
-      undefined,
-      chat as never,
-    )
+    const executor = new RunExecutor(chat, makeRuns(), undefined, undefined, chat as never)
     const response = makeResponse()
     await executor.startStream(caller, { type: 'start', input }, response)
 
@@ -98,14 +91,7 @@ describe('RunExecutor v2 的 SSE 泵（wire format 不变）', () => {
         throw new Error('会话不存在')
       }),
     } as never
-    const executor = new RunExecutor(
-      chat,
-      makeRuns(),
-      { engineV2: true } as never,
-      undefined,
-      undefined,
-      chat as never,
-    )
+    const executor = new RunExecutor(chat, makeRuns(), undefined, undefined, chat as never)
     const response = makeResponse()
     await expect(executor.startStream(caller, { type: 'start', input }, response)).rejects.toThrow(
       '会话不存在',

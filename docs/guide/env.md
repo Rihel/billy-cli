@@ -412,7 +412,6 @@ agent loop 执行侧：会话编排 / 工具面 / 上下文 / 技能 / 子 agent
 
 | 变量 | 默认 | 说明 | 必填 |
 | --- | --- | --- | --- |
-| `AGENT_ENGINE_V2` | `true` | 引擎 v2：RunExecutor → AgentLoop → 能力接缝；`false` 退回旧的直写路径（灰度回退用） | 可选 |
 | `AGENT_DURABLE_ENABLED` | `true` | 可恢复执行：逐步落快照，崩溃后可续跑（会重放 / 重跑，真花钱） | 可选 |
 | `AGENT_HEARTBEAT_TIMEOUT_MS` | `60000` | 心跳超时：超过就认为这一轮没人管了 | 可选 |
 | `AGENT_RUN_TIMEOUT_MS` | `0`（schema 不限）/ 模板 `600000` | 单轮总时长上限；`0` = 不限，只靠心跳判活；模板给 10 分钟兜底 | 可选 |

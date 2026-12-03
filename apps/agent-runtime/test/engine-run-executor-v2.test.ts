@@ -55,13 +55,12 @@ const collect = async (events: AsyncIterable<EngineStreamEvent>): Promise<Engine
   return list
 }
 
-describe('RunExecutor v2（RunExecution 事件流）', () => {
+describe('RunExecutor（RunExecution 事件流）', () => {
   it('start 返回执行句柄：事件可迭代、结果是 run 终态', async () => {
     const chat = makeChat()
     const executor = new RunExecutor(
       chat,
       makeRuns('succeeded'),
-      { engineV2: true } as never,
       undefined,
       undefined,
       chat as never,
@@ -96,16 +95,7 @@ describe('RunExecutor v2（RunExecution 事件流）', () => {
     ]
     for (const [status, expected, stopReason] of cases) {
       const chat = makeChat()
-      const executor = new RunExecutor(
-        chat,
-        makeRuns(status),
-        {
-          engineV2: true,
-        } as never,
-        undefined,
-        undefined,
-        chat as never,
-      )
+      const executor = new RunExecutor(chat, makeRuns(status), undefined, undefined, chat as never)
       const execution = await executor.start(caller, { type: 'start', input })
       await collect(execution.events)
       const outcome = await execution.result
@@ -120,33 +110,9 @@ describe('RunExecutor v2（RunExecution 事件流）', () => {
         throw new ConversationNotFoundError('conv_1')
       }),
     } as never
-    const executor = new RunExecutor(
-      chat,
-      makeRuns('failed'),
-      { engineV2: true } as never,
-      undefined,
-      undefined,
-      chat as never,
-    )
+    const executor = new RunExecutor(chat, makeRuns('failed'), undefined, undefined, chat as never)
     await expect(executor.start(caller, { type: 'start', input })).rejects.toMatchObject({
       code: AppErrorCodes.ConversationNotFound,
     })
-  })
-
-  it('engineV2=false 时退回直写路径（行为与旧入口一致）', async () => {
-    const chat = { chatStream: vi.fn(async () => undefined) } as never
-    const executor = new RunExecutor(
-      chat,
-      makeRuns('succeeded'),
-      { engineV2: false } as never,
-      undefined,
-      undefined,
-      chat as never,
-    )
-    const response = {} as never
-    await executor.startStream(caller, { type: 'start', input }, response)
-    expect(
-      (chat as never as { chatStream: ReturnType<typeof vi.fn> }).chatStream,
-    ).toHaveBeenCalledWith('user_1', input, response, false, undefined)
   })
 })
