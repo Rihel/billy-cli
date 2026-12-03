@@ -7,6 +7,7 @@ import type {
 import { AiProviderEntity } from '@repo/db'
 import { Db } from '@repo/kits'
 import { authStyleOf } from '@repo/shared'
+import { ProviderKeyService } from '../keys/provider-key.service.js'
 import { listProviderModels } from './provider-adapters.js'
 import { ProviderProbeFailedError } from './probe.errors.js'
 
@@ -25,7 +26,10 @@ interface ProbeConfig {
  */
 @Injectable()
 export class ProviderProbeService {
-  constructor(@Inject(Db) private readonly db: Db) {}
+  constructor(
+    @Inject(Db) private readonly db: Db,
+    @Inject(ProviderKeyService) private readonly keys: ProviderKeyService,
+  ) {}
 
   async listModels(input: ProviderListModelsRequest): Promise<ProviderListModelsResponse> {
     const config = await this.resolve(input)
@@ -74,10 +78,19 @@ export class ProviderProbeService {
         .getRepository(AiProviderEntity)
         .findOne({ where: { id: input.providerId } })
       if (!provider) throw new NotFoundException(`供应商不存在：${input.providerId}`)
+      /**
+       * 同步 / 探测与运行时**用同一套 key 来源**（2026-12-03 用户裁决 A）：
+       * 池里有 active 且未冷却的 key 就用它（按权重），池空才回落到供应商上的那把。
+       * 否则会出现"运行时在轮换新 key、同步却还在用旧 key → 401"的割裂。
+       */
+      const picked = await this.keys.peek(
+        provider.id,
+        provider.apiKey ?? input.apiKey?.trim() ?? null,
+      )
       return {
         kind: input.kind ?? provider.kind,
         baseUrl: provider.baseUrl ?? null,
-        apiKey: provider.apiKey ?? input.apiKey?.trim() ?? null,
+        apiKey: picked.secret,
       }
     }
     if (!input.kind) throw new BadRequestException('缺少 kind（未保存先测时必须传）')

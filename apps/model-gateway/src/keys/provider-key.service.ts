@@ -65,6 +65,23 @@ export class ProviderKeyService {
     return { keyId: null, secret: null }
   }
 
+  /**
+   * **管理面动作**（同步模型 / 连通性测试）用的选择：池里有可用的就按权重挑一把，
+   * 池空才用供应商上配的那把。
+   *
+   * 与 {@link pick} 的区别：**不占 rpm、不看额度**（同步是人工低频动作，不该吃掉运行时的配额），
+   * 但仍跳过 `disabled` 与冷却中的 key（冷却中的 key 多半刚被上游拒过，拿它去探测只会再失败一次）。
+   */
+  async peek(providerId: string, fallbackSecret: string | null): Promise<PickedKey> {
+    const keys = await this.keys(providerId)
+    for (const key of keys) {
+      if (await this.redis.get(coolKey(key.id))) continue
+      return { keyId: key.id, secret: key.secret }
+    }
+    const secret = fallbackSecret?.trim()
+    return { keyId: null, secret: secret || null }
+  }
+
   /** 429：短暂冷却；401/403：长冷却 + 失败计数（连续 3 次停用） */
   async penalize(keyId: string | null, httpStatus: number): Promise<void> {
     if (!keyId) return
