@@ -152,6 +152,31 @@ describe('提示词纪律句（执行命令 / 能力边界 / 宽泛任务）', (
   })
 
   /**
+   * 画图的**选择顺序**（用户 2026-12-03 定）：`mermaid` 首选，`xflow` 只在 mermaid 表达不了时兜底。
+   *
+   * 为什么钉：两条围栏都能画流程图，提示词不写明顺序时模型会凭印象挑 —— 早先的写法恰好是
+   * **反的**（优先 `xflow`，mermaid 只留给时序 / 状态 / 类 / 甘特）。措辞可以再打磨，
+   * 但"谁优先 + 什么时候才换"这层语义不能反（反了模型就退回旧习惯）。
+   */
+  it('画图优先 mermaid：xflow 只在表达不了时兜底', () => {
+    const partial = createPromptEngine().renderPartial('partials/requirements', { tools: [] })
+    // 列表顺序：mermaid 在前，xflow 在后（顺序本身就是优先级的一部分）
+    expect(partial.indexOf('```mermaid')).toBeLessThan(partial.indexOf('```xflow'))
+    expect(partial).toContain('**画图首选**')
+    expect(partial).toContain('只在 mermaid 表达不了时用')
+    expect(partial).toContain('**画图先想 `mermaid`**')
+    // 三条兜底判据：语法不支持 / 节点要带说明 / 自动布局看不出结构
+    expect(partial).toContain('mermaid 语法不支持这种图型')
+    expect(partial).toContain('每个节点要带一段说明')
+    expect(partial).toContain('看不出结构')
+    // 同一张图只画一次：两种围栏各来一遍既费 token 又让读者以为是两张不同的图
+    expect(partial).toContain('只用一种围栏')
+    // 旧口径不能残留
+    expect(partial).not.toContain('优先用 `xflow`')
+    expect(partial).not.toContain('才用 `mermaid`')
+  })
+
+  /**
    * `reason` 纪律（设计 §5.18）：**数据结构层面**是引擎注入的必填字段（标准测试集守着），
    * **行为层面**还要提示词说清"要如实填、不要写空话" —— 否则模型会填"为了完成任务"这种凑数的话。
    */
