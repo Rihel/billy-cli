@@ -14,6 +14,7 @@ import {
   usageCurrentLine,
   usageDetailSegments,
   usageSummarySegments,
+  usageSpeedText,
   usageSummaryText,
   usageTurnLine,
 } from '../src/app/(app)/(standalone)/main/ai/chat/format.ts'
@@ -314,5 +315,21 @@ describe('relativeTimeText（会话列表的相对时间）', () => {
 
   it('接受 Date 实例（历史合成路径传的是 Date）', () => {
     expect(relativeTimeText(new Date('2026-10-01T17:00:00.000Z'), now)).toBe('1 小时前')
+  })
+})
+
+describe('usageSpeedText（均速）', () => {
+  it('累计 token ÷ 累计耗时，按秒算', () => {
+    expect(usageSpeedText({ totalTokens: 1000, durationMs: 4000 })).toBe('250 tok/s')
+  })
+
+  it('没有耗时 / 耗时为 0 时不给数字（不编造）', () => {
+    expect(usageSpeedText({ totalTokens: 1000 })).toBeNull()
+    expect(usageSpeedText({ totalTokens: 1000, durationMs: 0 })).toBeNull()
+    expect(usageSpeedText({ durationMs: 4000 })).toBeNull()
+  })
+
+  it('上万级用 k 缩写', () => {
+    expect(usageSpeedText({ totalTokens: 253_000, durationMs: 1000 })).toBe('253k tok/s')
   })
 })

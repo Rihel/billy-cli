@@ -64,6 +64,7 @@ import {
 import {
   BotIcon,
   CopyIcon,
+  GaugeIcon,
   MessagesSquareIcon,
   PanelLeftOpenIcon,
   PanelRightIcon,
@@ -99,7 +100,7 @@ import { RunActivity } from './run-activity'
 import { PlanSummaryCard } from './plan-summary-card'
 import { QuestionCard, type AnswerQuestionsInput, type SuspendedPartData } from './question-card'
 import { copyText } from '@/lib/clipboard'
-import { parseChatError } from './format'
+import { durationText, parseChatError, usageSpeedText } from './format'
 import { UsageLine } from './usage-line'
 import { conversationPath, isNewConversation } from './routes'
 import { ATTACHMENT_ACCEPT, formatFileSize } from './attachment-utils'
@@ -1170,6 +1171,22 @@ export function ChatConversation({ conversationId }: { conversationId: string })
    * 为什么不各写一遍：附件预检 / 长文本转附件 / 模型与文件权限 / 提交逻辑都在里面，
    * 复制一份必然漂移（改了一处忘了另一处，新会话能发的表和会话里能发的不一样）。
    */
+  /**
+   * 统计行文案（卡片下方那一行）：`12 轮 · 12 步 · 均速 253 tok/s · 累计耗时 95.3s`。
+   *
+   * 直接复用 `format.ts` 的纯函数拼装：轮 / 步口径与气泡里那句一致，均速只在有耗时的时候出现。
+   */
+  const turnMetaText = (() => {
+    const steps = typeof usage?.stepCount === 'number' ? usage.stepCount : 0
+    return [
+      `${turn} 轮 · ${steps} 步`,
+      usageSpeedText(usage),
+      typeof usage?.durationMs === 'number' ? `累计耗时 ${durationText(usage.durationMs)}` : null,
+    ]
+      .filter((part): part is string => Boolean(part))
+      .join(' · ')
+  })()
+
   const composer = (
     <PromptInputProvider
       key={editingQueue ? `queue-${editingQueue.id}` : 'composer'}
@@ -1353,10 +1370,24 @@ export function ChatConversation({ conversationId }: { conversationId: string })
             }}
           />
         </PromptInputBody>
-        {/* 左下角：本轮用哪个模型；右下角：本轮统计 + 发送/停止 */}
+        {/*
+          输入区底排（参考 DSH，2026-12-04）：
+          左 = 「附件」与「文件权限」这类"这一轮怎么发"的开关；右 = 「用哪个模型」与发送 ——
+          模型是"发出去用谁"，和发送键放一起读起来是一件事。
+          轮次 / 用量这类**统计**不进卡片：它们在卡片下方单独一行（见 composer 末尾）。
+        */}
         <PromptInputFooter className="flex-wrap gap-2 sm:flex-nowrap">
           <PromptInputTools>
-            <ModelPicker value={modelId} onChange={chooseModel} disabled={streaming} />
+            <PromptInputAttachmentButton
+              disabled={streaming || !attachmentsAllowed}
+              tooltip={
+                streaming
+                  ? '正在回复中，回复结束后再上传'
+                  : attachmentsAllowed
+                    ? '上传图片或文件（也可直接粘贴）'
+                    : '当前模型不支持图片 / 文件输入：可在后台「模型管理」声明，或换一个模型'
+              }
+            />
             <span
               className="shrink-0"
               title="沙箱内的文件权限：可写 = 能改本会话工作区；只读 = 不能改（临时目录除外）。能不能出沙箱由部署决定，用户选不到"
@@ -1372,17 +1403,6 @@ export function ChatConversation({ conversationId }: { conversationId: string })
                 disabled={streaming}
               />
             </span>
-            {/* 点击上传的入口：粘贴之外总得有"点一下选文件"这条路 */}
-            <PromptInputAttachmentButton
-              disabled={streaming || !attachmentsAllowed}
-              tooltip={
-                streaming
-                  ? '正在回复中，回复结束后再上传'
-                  : attachmentsAllowed
-                    ? '上传图片或文件（也可直接粘贴）'
-                    : '当前模型不支持图片 / 文件输入：可在后台「模型管理」声明，或换一个模型'
-              }
-            />
             {!attachmentsAllowed ? (
               // 这一条**手机上也要显示**：挡住的不是一个可选提示，而是"为什么上传键点不动"。
               // 上传键此时是 disabled，唯一解释在 tooltip 里，而触摸设备看不到 tooltip。
@@ -1405,19 +1425,12 @@ export function ChatConversation({ conversationId }: { conversationId: string })
             ) : null}
           </PromptInputTools>
           {/*
-            390px 下「模型 + 权限 + 附件」这一排已经把整行占满：跟着挤在同一行的用量行
-            只剩几个像素（`truncate` 之后就是一句省略号）。所以窄屏**强制让这一组单独占一行**
-            （`w-full justify-end`：用量在左、发送键落在右下角），`sm:` 起回到
-            `w-auto + ml-auto` —— 与原来 `justify-between` 的两端布局完全一致，桌面不变。
+            右侧只放「模型 + 发送」：一个是"这一轮发给谁"，一个是"发出去"。
+            用量已经移到卡片下方的统计行，这一组不会再被挤成省略号，窄屏也放得下。
           */}
-          <div className="ml-auto flex w-full min-w-0 items-center justify-end gap-2 sm:w-auto">
-            {/* run id 从页头下沉到这里：辅助信息跟用量同一行小字（页头只留标题与开关） */}
-            {runId ? (
-              <span className="hidden font-mono text-[11px] text-muted-foreground xl:inline">
-                run {runId}
-              </span>
-            ) : null}
-            <UsageLine usage={usage} turn={turn} current={currentUsage} />
+          <div className="ml-auto flex min-w-0 items-center justify-end gap-2">
+            {/* 模型选择与发送放一起：都是"这一轮发给谁" */}
+            <ModelPicker value={modelId} onChange={chooseModel} disabled={streaming} />
             {/* 流式中这个按钮就是"停止"（内部按 status 换成方块图标），onStop 里做真正的取消 */}
             {/*
               发送 / 停止是输入区的主操作：手机上 icon-sm 只有 28px，拇指容易点偏，
@@ -1431,6 +1444,26 @@ export function ChatConversation({ conversationId }: { conversationId: string })
           </div>
         </PromptInputFooter>
       </PromptInput>
+      {/*
+        卡片**下方**的统计行（参考 DSH，2026-12-04）：轮次 / 步数 / 均速 / 用量。
+        放卡外的理由：这些数是"刚发生了什么"，不是"这次怎么发" ——
+        塞进卡片底部会把主操作（发送）挤到角落，也让卡片每轮都换高度。
+      */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 pt-1.5 text-[11px] text-muted-foreground">
+        <span
+          className="flex min-w-0 items-center gap-1"
+          title="轮 / 步是排查「这轮为什么贵」的上下文"
+        >
+          <GaugeIcon className="size-3.5 shrink-0" aria-hidden />
+          <span className="truncate">{turnMetaText}</span>
+        </span>
+        <UsageLine usage={usage} turn={turn} current={currentUsage} />
+        {runId ? (
+          <span className="hidden font-mono text-[11px] text-muted-foreground/70 xl:inline">
+            run {runId}
+          </span>
+        ) : null}
+      </div>
     </PromptInputProvider>
   )
 

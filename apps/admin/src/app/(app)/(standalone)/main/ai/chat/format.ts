@@ -207,6 +207,24 @@ export const usageBreakdownRows = (usage: Record<string, unknown> | null): Usage
 }
 
 /**
+ * **均速**（token / 秒）：`253 tok/s`。
+ *
+ * 口径是"累计 token ÷ 累计耗时"，所以它是**整段会话的平均值**，不是瞬时速度 ——
+ * 瞬时速度需要每步的时间戳，而我们在轮内只拿到耗时总和。标签写「均速」而不是「速度」，
+ * 避免把它当成"现在的生成速度"。
+ *
+ * 缺数据（没耗时 / 耗时为 0）时返回 null，气泡与概览行都不出现这一段，不编造数字。
+ */
+export const usageSpeedText = (usage: Record<string, unknown> | null): string | null => {
+  const total = totalTokensOf(usage)
+  const durationMs = typeof usage?.durationMs === 'number' ? usage.durationMs : null
+  if (total === null || durationMs === null || durationMs <= 0) return null
+  const perSecond = total / (durationMs / 1000)
+  if (!Number.isFinite(perSecond) || perSecond <= 0) return null
+  return `${compactNumber(Math.round(perSecond * 10) / 10) ?? Math.round(perSecond)} tok/s`
+}
+
+/**
  * 气泡底部的**轮次概览**：`3 轮 · 12 步 · 累计耗时 1.2s`（缺的项不出现）。
  *
  * 为什么把"轮 / 步"从胶囊挪进气泡：胶囊只留"一共多少 token、命中率多少"两个数；
