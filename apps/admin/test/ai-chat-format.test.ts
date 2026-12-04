@@ -250,7 +250,7 @@ describe('usageCurrentLine（气泡底部的本轮明细）', () => {
       stepCount: 1,
       durationMs: 500,
     }
-    expect(usageCurrentLine(current)).toBe('本轮：输入 100 · 输出 5 · 合计 105 · 耗时 500ms')
+    expect(usageCurrentLine(current)).toBe('本轮：输入 100 · 输出 5 · 耗时 500ms')
   })
 
   it('拿不到本轮（这一轮第一步还没跑完）→ null，那一行不出现', () => {
@@ -264,7 +264,6 @@ describe('usageDetailSegments（精确值，千分位）', () => {
     expect(usageDetailSegments(USAGE)).toEqual([
       '输入 4,464',
       '输出 218',
-      '合计 4,682',
       '缓存命中 63%（2,816）',
       '推理 120',
       '耗时 1.2s',
@@ -280,7 +279,7 @@ describe('usageDetailSegments（精确值，千分位）', () => {
         stepCount: 1,
         durationMs: 500,
       }),
-    ).toEqual(['输入 100', '输出 5', '合计 105', '耗时 500ms'])
+    ).toEqual(['输入 100', '输出 5', '耗时 500ms'])
   })
 })
 

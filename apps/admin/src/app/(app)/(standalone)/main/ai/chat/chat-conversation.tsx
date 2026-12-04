@@ -1457,7 +1457,7 @@ export function ChatConversation({ conversationId }: { conversationId: string })
           <GaugeIcon className="size-3.5 shrink-0" aria-hidden />
           <span className="truncate">{turnMetaText}</span>
         </span>
-        <UsageLine usage={usage} turn={turn} current={currentUsage} />
+        <UsageLine usage={usage} current={currentUsage} />
         {runId ? (
           <span className="hidden font-mono text-[11px] text-muted-foreground/70 xl:inline">
             run {runId}

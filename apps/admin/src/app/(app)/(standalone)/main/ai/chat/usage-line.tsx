@@ -9,7 +9,6 @@ import {
   usageBreakdownRows,
   usageCurrentLine,
   usageSummarySegments,
-  usageTurnLine,
 } from './format'
 
 /**
@@ -28,21 +27,17 @@ import {
  */
 export function UsageLine({
   usage,
-  turn,
   current,
 }: {
   /** 会话**累计**用量（胶囊显示的就是它） */
   usage: Record<string, unknown> | null
-  /** 这是第几轮 */
-  turn: number
-  /** 本轮用量（只进气泡底部那一行；拿不到就没有那一段） */
+  /** 本轮用量（只进气泡顶部那一行；拿不到就没有那一段） */
   current: Record<string, unknown> | null
 }) {
   const segments = usageSummarySegments(usage)
   if (!segments) return null
   const rows = usageBreakdownRows(usage)
   const total = totalTokensOf(usage)
-  const turnLine = usageTurnLine(usage, turn)
   const currentLine = usageCurrentLine(current)
 
   return (
@@ -91,6 +86,19 @@ export function UsageLine({
             {total === null ? '—' : `${exactNumberText(total)} tok`}
           </span>
         </div>
+        {/*
+          气泡只回答"这些 token 是怎么花的"：
+          - **累计**明细（缓存命中 / 未缓存输入 / 缓存读取 / 输出）——合计已经在上面的表头；
+          - **本轮**那一行放最上面（2026-12-04 用户口径「有些放上面」）：先看刚发生的一轮，
+            再看累计构成，顺序与使用时的注意力一致。
+          「N 轮 · M 步 · 累计耗时」**从气泡里去掉了**：卡片下方那行统计已经有了，
+          同一组数字出现两次只会让人怀疑哪个是准的。
+        */}
+        {currentLine ? (
+          <div className="mt-2 border-t border-border/60 pt-2 text-xs leading-5 text-muted-foreground">
+            {currentLine}
+          </div>
+        ) : null}
         {rows.length > 0 ? (
           <dl className="mt-2 flex flex-col gap-1 border-t border-border/60 pt-2">
             {rows.map((row) => (
@@ -101,10 +109,6 @@ export function UsageLine({
             ))}
           </dl>
         ) : null}
-        <div className="mt-2 border-t border-border/60 pt-2 text-xs leading-5 text-muted-foreground">
-          <p>{turnLine}</p>
-          {currentLine ? <p>{currentLine}</p> : null}
-        </div>
       </PopoverContent>
     </Popover>
   )

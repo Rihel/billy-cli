@@ -247,10 +247,10 @@ export const usageTurnLine = (usage: Record<string, unknown> | null, turn: numbe
  */
 export const usageDetailSegments = (usage: Record<string, unknown>): string[] => {
   const hitPercent = cacheHitPercentText(usage)
+  // 「合计」不列：输入 + 输出就是它，同一行里写两遍只是噪音（2026-12-04 用户口径）
   const segments: Array<string | null> = [
     `输入 ${exactNumberText(usage.inputTokens) ?? '—'}`,
     `输出 ${exactNumberText(usage.outputTokens) ?? '—'}`,
-    `合计 ${exactNumberText(usage.totalTokens) ?? '—'}`,
     hitPercent ? `缓存命中 ${hitPercent}（${exactNumberText(usage.cacheReadTokens)}）` : null,
     typeof usage.reasoningTokens === 'number'
       ? `推理 ${exactNumberText(usage.reasoningTokens)}`
