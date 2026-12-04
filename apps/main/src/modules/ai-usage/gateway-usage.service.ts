@@ -2,6 +2,7 @@ import { BadRequestException, Inject, Injectable } from '@nestjs/common'
 import {
   AiModelEntity,
   AiProviderEntity,
+  AiProviderKeyEntity,
   ConversationEntity,
   ModelGatewayUsageEntity,
 } from '@repo/db'
@@ -83,6 +84,15 @@ export class GatewayUsageService {
       : []
     const conversationTitles = new Map(conversations.map((row) => [row.id, row.title]))
 
+    // key 池标签：页面不显示 keyId，但要能看出"这次用的是哪把 key"
+    const keyIds = [...new Set(rows.map((row) => row.keyId).filter(Boolean))] as string[]
+    const keys = keyIds.length
+      ? await this.db
+          .getRepository(AiProviderKeyEntity)
+          .find({ where: { id: In(keyIds) }, select: { id: true, label: true } })
+      : []
+    const keyLabels = new Map(keys.map((row) => [row.id, row.label]))
+
     const providerNames = new Map(providers.map((row) => [row.id, row.name]))
     const modelNames = new Map(models.map((row) => [row.id, row.displayName]))
     const modelKeys = new Map(models.map((row) => [row.id, row.modelKey]))
@@ -102,6 +112,7 @@ export class GatewayUsageService {
         modelKey: row.modelId ? (modelKeys.get(row.modelId) ?? null) : null,
         modelName: row.modelId ? (modelNames.get(row.modelId) ?? null) : null,
         keyId: row.keyId,
+        keyLabel: row.keyId ? (keyLabels.get(row.keyId) ?? null) : null,
         stream: row.stream,
         status: row.status as GatewayUsageStatus,
         httpStatus: row.httpStatus,

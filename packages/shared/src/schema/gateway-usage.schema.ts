@@ -25,6 +25,13 @@ export const GatewayUsageItemSchema = z.object({
   modelKey: z.string().nullable(),
   modelName: z.string().nullable(),
   keyId: z.string().nullable(),
+  /**
+   * 池里那把 key 的**人读标签**（如"主账号 / 备用额度"）。
+   *
+   * 页面不显示主键 id（2026-12-03 口径），但"这次调用用的是哪把 key"必须能看出来 ——
+   * 401 / 额度耗尽的排查第一句话就是"换成别的 key 还报不报"。由后台按 `keyId` 回表取。
+   */
+  keyLabel: z.string().nullable().optional(),
   stream: z.boolean(),
   status: GatewayUsageStatusSchema,
   httpStatus: z.number().int().nullable(),

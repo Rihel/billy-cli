@@ -149,6 +149,21 @@ const columns = (): DataTableColumnDef<GatewayUsageItemModel>[] => [
     ),
   },
   {
+    id: 'key',
+    header: '使用的 key',
+    // 模型页配的那把是"兜底"，运行时优先用池里的 key：这一列回答"这次用的哪把"
+    cell: ({ row }) =>
+      row.original.keyLabel ? (
+        <span className="truncate text-xs" title={row.original.keyLabel}>
+          {row.original.keyLabel}
+        </span>
+      ) : (
+        <span className="text-xs text-muted-foreground">
+          {row.original.keyId ? '已删除的 key' : '供应商密钥'}
+        </span>
+      ),
+  },
+  {
     id: 'stream',
     header: '流式',
     cell: ({ row }) => (row.original.stream ? '是' : '否'),
