@@ -152,6 +152,14 @@ export interface FailTurnInput {
   skipErrorRow?: boolean
   /** 是否释放活动流（首轮 catch 需要；无头队列由 finally 统一清理） */
   clearActiveStream: boolean
+  /**
+   * 这一轮**自己**已经烧掉的用量（流式路径能从流里读出来；拿不到就传空）。
+   *
+   * 为什么要有：取消 / 失败也是真花了钱。早先取消轮直接 `usage: null` 落库，
+   * 刷新后这一轮的消耗就凭空消失（界面上也没数）。这里统一按"父的合计已经含子 agent"并账，
+   * 与成功轮同一个口径。
+   */
+  usage?: Record<string, unknown> | null
 }
 
 /**
@@ -170,11 +178,12 @@ export interface FailTurnInput {
  * 复用同一个形状的原因：前端已经处理过它（取 `finishedAt`、`usage` 缺失就沿用上一步的值），
  * 新造一个 `data-run-end` 反而要再补一套 reducer 与"未识别片段"的判断。
  */
-const endChunk = (input: FailTurnInput): unknown => ({
+const endChunk = (input: FailTurnInput, usage: Record<string, unknown> | null): unknown => ({
   type: 'data-run-usage',
   data: {
     runId: input.runId,
-    usage: null,
+    // 失败 / 取消也把**已经烧掉的 token** 发出去（与成功轮同一个口径：父的合计已含子 agent）
+    usage,
     finishedAt: new Date().toISOString(),
     durationMs: input.durationMs,
   },
@@ -185,11 +194,17 @@ export const finishFailedTurn = async (
   input: FailTurnInput,
 ): Promise<'failed' | 'canceled'> => {
   if (input.kind === 'canceled') {
+    /**
+     * 取消也要记账：用户点停止时这一轮**已经花了钱**（可能还派了子 agent）。
+     * 只写 `durationMs` 会让刷新后的消耗凭空消失 —— 与失败轮同一个算法，只是状态不同。
+     */
+    const canceledUsage = await rollUpUsage(deps.runs, input.runId, input.usage ?? null)
     await deps.runs.finish(input.runId, {
       status: RunStatus.Canceled,
+      usage: canceledUsage,
       durationMs: input.durationMs,
     })
-    await deps.emitEnd?.(endChunk(input))
+    await deps.emitEnd?.(endChunk(input, canceledUsage))
     await deps.timelines.append({
       conversationId: input.conversationId,
       runId: input.runId,
@@ -215,10 +230,14 @@ export const finishFailedTurn = async (
 
   const timeout = input.kind === 'timeout'
   const message = input.mapped?.message ?? input.reason
+  /**
+   * 这一轮的总账：自己已烧的 + 子 agent 的（子 agent 各自那份仍留在自己的 run 里）。
+   * 取消与失败共用同一个算法；`rollUpUsage` 没有子 agent 时原样返回 `own`。
+   */
+  const recordedUsage = await rollUpUsage(deps.runs, input.runId, input.usage ?? null)
   await deps.runs.finish(input.runId, {
     status: RunStatus.Failed,
-    // 失败也要把子 agent 已经烧掉的 token 记在账上
-    usage: await rollUpUsage(deps.runs, input.runId, null),
+    usage: recordedUsage,
     errorCode: String(
       timeout
         ? AppErrorCodes.ModelNoResponse
@@ -231,7 +250,7 @@ export const finishFailedTurn = async (
       : { raw: input.reason },
     durationMs: input.durationMs,
   })
-  await deps.emitEnd?.(endChunk(input))
+  await deps.emitEnd?.(endChunk(input, recordedUsage))
   if (!input.skipErrorRow) {
     await deps.timelines.append({
       conversationId: input.conversationId,

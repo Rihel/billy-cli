@@ -93,6 +93,11 @@ export class StreamTurnService {
     let unsubscribeStop: (() => void) | null = null
     /** 响应头是否已经发出（决定失败时是「抛回 HTTP」还是「按 SSE 收尾」） */
     let streamStarted = false
+    /**
+     * 建流返回的输出对象：**在 try 外声明**，catch 里要读它来算"这一轮已经烧了多少 token"
+     * （取消 / 失败也要记账，否则刷新后这一轮的消耗凭空消失）。
+     */
+    let turnOutput: unknown = null
     /** 流里出现过的错误（录制器已落过错误卡，catch 不再重复落一行） */
     let streamError: string | null = null
     /** 看护：心跳续租（写 SSE 注释帧）+ 首 token 超时 */
@@ -152,7 +157,7 @@ export class StreamTurnService {
 
       // 模型可能"卡住不吐字"：从发起调用开始计时，第一段输出到了就撤（见上方 firstTokenTimer）
       watchdog.armFirstToken()
-      const { output } = await pipeTurnStream(this.host.streamDeps, {
+      const piped = await pipeTurnStream(this.host.streamDeps, {
         agent,
         messages: built.messages,
         startedAt,
@@ -191,6 +196,8 @@ export class StreamTurnService {
           streamStarted = true
         },
       })
+      const output = piped.output
+      turnOutput = output
 
       /**
        * 工具挂起（`ask-user-questions`）：这一轮**没有结束**，只是停在等用户回答。
@@ -307,6 +314,11 @@ export class StreamTurnService {
         : canceled
           ? null
           : classifyModelError(error)
+      /**
+       * 这一轮**自己**已经烧掉的用量：从流里读（`output` 拿不到就是建流前失败，没有用量）。
+       * 取消与失败都要把它记进账，否则刷新后这一轮的消耗凭空消失。
+       */
+      const ownUsage = turnOutput ? toUsageRecord(await readStreamUsage(turnOutput)) : null
       await finishFailedTurn(
         {
           runs: this.host.runs,
@@ -352,6 +364,7 @@ export class StreamTurnService {
           writeTitle: true,
           clearActiveStream: true,
           skipErrorRow: streamError !== null,
+          usage: ownUsage,
         },
       )
 
