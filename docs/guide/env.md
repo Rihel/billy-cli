@@ -160,6 +160,8 @@ main / agent-runtime 只认 `PORT`。其余四个内网服务各有一个**兼�
 | `PASSWORD_HASH_ROUNDS` | `10` | bcrypt 轮数 | 可选 |
 | `RESET_PASSWORD_TOKEN_TTL_MINUTES` | `30` | 找回密码 token 有效期（分钟） | 可选 |
 | `WEB_URL` | `http://localhost:9840` | 前台站点地址；找回密码邮件里的重置链接用它拼 | 生产必改 |
+| `ADMIN_URL` | `http://localhost:9845` | 后台站点地址；第三方登录回调后跳回 admin 收尾页 | 生产必改 |
+| `THIRD_PARTY_REDIRECT_BASE_URL` | `http://localhost:9989` | main 对外地址；拼第三方平台回调地址（需与平台登记的逐字一致） | 生产必改 |
 | `RATE_LIMIT_WHITELIST` | 空 | 精确 IP / IPv4 CIDR 白名单，逗号分隔 | 可选 |
 | `RATE_LIMIT_TRUST_PROXY` | `false` | 是否信任 `x-forwarded-for`；部署在反代 / Ingress 之后必须置 `true` | 生产必改 |
 

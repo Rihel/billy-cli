@@ -153,3 +153,27 @@ token 采用**双存储**，各有分工：
   `kits` 基础设施是否覆盖，再决定自研。
 - 令牌过期 / 刷新：当前体系为单 token + `JWT_EXPIRES_IN`（默认 7d），无 refresh token；
   需要时按 `docs/sdk-refactor.md` 的教训评估，避免过度设计。
+
+## 8. 第三方授权登录（已实现，2026-12-04）
+
+设计见 `docs/design/third-party-auth.md`，实现落在 `apps/main/src/modules/third-party-auth/`。
+
+- **依赖**：`openid-client@^6.9.1` 负责授权 URL、state / PKCE、code 换 token；各平台 userinfo
+  由适配器（`adapters/github|google|lark.ts`）拉取并归一化为 `{ subject, email, emailVerified, name, avatar }`。
+- **平台**：固定内置 GitHub / Google / 飞书，迁移预置三行；后台只改凭据 / 支持范围 / 启停 / 排序，
+  不提供新增平台（加平台 = 加适配器 + 迁移）。
+- **数据**：`third_party_platforms`（`client_secret` 信封加密，AAD 绑行身份）+
+  `third_party_identities`（`identity_type` 隔离 user / admin，双唯一约束）。
+  同一个第三方身份可以同时绑一个前台用户和一个后台管理员，两侧互不影响。
+- **流程**：`GET /auth/third-party/:key/authorize` → 平台 → `GET /auth/third-party/:key/callback`
+  （**前台 / 后台共用同一个回调地址**，身份类型从 state 取；多数平台只能登记一个回调 URL）
+  → main 签发本系统 JWT 与 Redis 会话 → 只回短时 ticket（Redis 60s，兑换幂等）→ 前端 `/auth/third-party/finish`
+  调 `POST /auth/third-party/exchange` 换 token 并写 cookie + localStorage。
+- **账号策略**：前台「已验证邮箱自动绑定，否则建号」；管理员**只允许绑定既有账号**，
+  不自动建号、不按邮箱合并（1018），必须先密码登录后在个人中心绑定。
+- **配置**：`THIRD_PARTY_REDIRECT_BASE_URL`（main 对外地址，拼平台回调）、`ADMIN_URL`（后台回跳）、
+  `WEB_URL`（前台回跳）；secret 复用 `PERSONAL_CREDENTIAL_KEYS` 信封加密，未配置时后台保存会报 1019。
+- **后台管理**：系统设置 →「三方登录」（超管，`GodAdminGuard`）；secret 只写不读回。
+- **错误码**：1010–1019（平台不存在 / 停用 / state 失效 / 授权拒绝 / 换 token 失败 / 资料不完整 /
+  已绑定 / ticket 失效 / 管理员未绑定 / secret 缺失）。
+- **测试**：`apps/main/test/third-party-adapters.test.ts`（三个平台的字段归一化与邮箱验证口径）。

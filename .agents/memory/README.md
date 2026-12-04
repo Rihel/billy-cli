@@ -89,6 +89,7 @@
 | [ui-dialog-escape](ui-dialog-escape.md) | Base UI Dialog 没有 `onEscapeKeyDown`：Esc 要先退全屏 / 不关窗，就在 `onOpenChange` 里看 `details.reason === 'escape-key'` 并 `details.cancel()` | 必核 | 2026-11-15 |
 | [ai-subagent-result-and-wake](ai-subagent-result-and-wake.md) | 结论正文只收 `text`；wait 收口要含「已完成未消费」的子并打「已交付」标记（卡要有人补写）；`subagents/` 只给引擎写，且必须写到工作区执行面（容器 `/workspace`） | 必核 | 2026-11-22 |
 | [security-remediation-2026-11](security-remediation-2026-11.md) | 找回密码（hash + 邮件）/ 桶私有 + 预签名 / STS 收紧 / 邮箱部分唯一 / 锁看门狗 / 工具面 caller 过滤 的落点与核对命令 | 抽核 | 2026-11-14 |
+| [third-party-auth](third-party-auth.md) | 第三方登录：main 编排 + ticket 换 token；平台固定 GitHub/Google/飞书；管理员只绑定不建号；secret 信封加密 | 必核 | 2026-12-04 |
 | [event-bus](event-bus.md) | kits 分三层：PubSub（传输）→ StreamHub（SSE）/ EventBus（`events:`）；at-most-once，只做失效通知 | 抽核 | 2026-11-10 |
 | [model-gateway](model-gateway.md) | 内部模型网关（9992）：canonical `/v1/models/{id}/chat/completions`、协议适配器、runtime 开关与 Ollama 验证；首字节前连接错误也重试一次 | 抽核 | 2026-12-01 |
 | [http-client-layers](http-client-layers.md) | http-client 三层（Transport / HttpClient / StreamClient）与内部 JSON 信封边界 | 抽核 | 2026-11-15 |
