@@ -4,11 +4,11 @@ import { DatabaseIcon } from 'lucide-react'
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@repo/ui'
 import { AnimatedNumber } from '@/components/animated-number'
 import {
-  exactNumberText,
-  totalTokensOf,
   usageBreakdownRows,
   usageCurrentLine,
+  usageCurrentLineExact,
   usageSummarySegments,
+  usageTotalText,
 } from './format'
 
 /**
@@ -23,7 +23,8 @@ import {
  * 滚动既能表达"在涨"，也不会让两个几乎同时到达的值看起来像刷了两次。
  *
  * 分工：文案口径在 `format.ts` 的纯函数（`usageSummarySegments` / `usageBreakdownRows` …，有单测），
- * 这里只管排版、动画与开合；气泡里是**精确值**（对账要看准，所以不做动画）。
+ * 这里只管排版、动画与开合；气泡里的值同样是**紧凑写法**（`271.9K tok`），
+ * 要逐位对账时悬停看精确值（`title`）—— 2026-12-04 用户口径「数字可读性」。
  */
 export function UsageLine({
   usage,
@@ -37,8 +38,9 @@ export function UsageLine({
   const segments = usageSummarySegments(usage)
   if (!segments) return null
   const rows = usageBreakdownRows(usage)
-  const total = totalTokensOf(usage)
+  const total = usageTotalText(usage)
   const currentLine = usageCurrentLine(current)
+  const currentExact = usageCurrentLineExact(current)
 
   return (
     <Popover>
@@ -82,8 +84,8 @@ export function UsageLine({
             <DatabaseIcon className="size-3.5 text-muted-foreground" aria-hidden />
             Token 用量
           </span>
-          <span className="font-medium tabular-nums">
-            {total === null ? '—' : `${exactNumberText(total)} tok`}
+          <span className="font-medium tabular-nums" title={total?.exact}>
+            {total?.value ?? '—'}
           </span>
         </div>
         {/*
@@ -96,7 +98,7 @@ export function UsageLine({
         */}
         {currentLine ? (
           <div className="mt-2 border-t border-border/60 pt-2 text-xs leading-5 text-muted-foreground">
-            {currentLine}
+            <p title={currentExact ?? undefined}>{currentLine}</p>
           </div>
         ) : null}
         {rows.length > 0 ? (
@@ -104,7 +106,9 @@ export function UsageLine({
             {rows.map((row) => (
               <div key={row.key} className="flex items-baseline justify-between gap-3">
                 <dt className="text-muted-foreground">{row.label}</dt>
-                <dd className="tabular-nums">{row.value}</dd>
+                <dd className="tabular-nums" title={row.exact}>
+                  {row.value}
+                </dd>
               </div>
             ))}
           </dl>

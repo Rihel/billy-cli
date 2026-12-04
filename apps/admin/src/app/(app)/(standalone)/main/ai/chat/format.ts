@@ -175,11 +175,30 @@ export const usageSummaryText = (usage: Record<string, unknown> | null): string 
     .join('')
 }
 
-/** 气泡里的一行明细：左边标签、右边精确值（千分位，单位 `tok` 只给 token 项） */
+/**
+ * 气泡里的一行明细：左边标签、右边**紧凑值**（`271.9K tok`），悬停用 `exact` 看精确值。
+ *
+ * 2026-12-04 用户口径「数字可读性」：`271,872` 这种 6 位数在 320px 的气泡里要占掉半行，
+ * 而这一行要回答的是"量级多少、占比合理吗"，不是逐位对账 —— 对账时悬停即可。
+ */
+/**
+ * 气泡表头的**合计**：紧凑值 + 精确值（悬停看精确，移动端看紧凑就够）。
+ * 口径同 `totalTokensOf`（缺 top-level 合计时回落到输入 + 输出）。
+ */
+export const usageTotalText = (
+  usage: Record<string, unknown> | null,
+): { value: string; exact: string } | null => {
+  const total = totalTokensOf(usage)
+  if (total === null) return null
+  return { value: `${tokenText(total)} tok`, exact: `${exactNumberText(total)} tok` }
+}
+
 export interface UsageRow {
   key: string
   label: string
   value: string
+  /** 精确值（千分位）：`<dd title>` 用它，移动端没有悬停就靠它兜底 */
+  exact: string
 }
 
 /**
@@ -194,15 +213,32 @@ export const usageBreakdownRows = (usage: Record<string, unknown> | null): Usage
   if (!usage) return []
   const rows: UsageRow[] = []
   const hitPercent = cacheHitPercentText(usage)
-  if (hitPercent !== null) rows.push({ key: 'cache-hit', label: '缓存命中', value: hitPercent })
-  const uncached = exactNumberText(uncachedInputTokens(usage))
-  if (uncached !== null)
-    rows.push({ key: 'uncached-input', label: '未缓存输入', value: `${uncached} tok` })
-  const cacheRead = exactNumberText(usage.cacheReadTokens)
-  if (cacheRead !== null)
-    rows.push({ key: 'cache-read', label: '缓存读取', value: `${cacheRead} tok` })
-  const output = exactNumberText(usage.outputTokens)
-  if (output !== null) rows.push({ key: 'output', label: '输出', value: `${output} tok` })
+  if (hitPercent !== null)
+    rows.push({ key: 'cache-hit', label: '缓存命中', value: hitPercent, exact: hitPercent })
+  const uncached = uncachedInputTokens(usage)
+  if (exactNumberText(uncached) !== null)
+    rows.push({
+      key: 'uncached-input',
+      label: '未缓存输入',
+      value: `${tokenText(uncached)} tok`,
+      exact: `${exactNumberText(uncached)} tok`,
+    })
+  const cacheRead = usage.cacheReadTokens
+  if (exactNumberText(cacheRead) !== null)
+    rows.push({
+      key: 'cache-read',
+      label: '缓存读取',
+      value: `${tokenText(cacheRead)} tok`,
+      exact: `${exactNumberText(cacheRead)} tok`,
+    })
+  const output = usage.outputTokens
+  if (exactNumberText(output) !== null)
+    rows.push({
+      key: 'output',
+      label: '输出',
+      value: `${tokenText(output)} tok`,
+      exact: `${exactNumberText(output)} tok`,
+    })
   return rows
 }
 
@@ -245,16 +281,21 @@ export const usageTurnLine = (usage: Record<string, unknown> | null, turn: numbe
  *
  * 为什么单拆：累计明细（气泡四行）与本轮那一行共用同一套字段口径，各写一份必然漂移。
  */
-export const usageDetailSegments = (usage: Record<string, unknown>): string[] => {
+export const usageDetailSegments = (
+  usage: Record<string, unknown>,
+  mode: 'compact' | 'exact' = 'exact',
+): string[] => {
+  const num = (value: unknown): string => {
+    const exact = exactNumberText(value) ?? '—'
+    return mode === 'exact' ? exact : (compactNumber(value) ?? exact)
+  }
   const hitPercent = cacheHitPercentText(usage)
   // 「合计」不列：输入 + 输出就是它，同一行里写两遍只是噪音（2026-12-04 用户口径）
   const segments: Array<string | null> = [
-    `输入 ${exactNumberText(usage.inputTokens) ?? '—'}`,
-    `输出 ${exactNumberText(usage.outputTokens) ?? '—'}`,
-    hitPercent ? `缓存命中 ${hitPercent}（${exactNumberText(usage.cacheReadTokens)}）` : null,
-    typeof usage.reasoningTokens === 'number'
-      ? `推理 ${exactNumberText(usage.reasoningTokens)}`
-      : null,
+    `输入 ${num(usage.inputTokens)}`,
+    `输出 ${num(usage.outputTokens)}`,
+    hitPercent ? `缓存命中 ${hitPercent}（${num(usage.cacheReadTokens)}）` : null,
+    typeof usage.reasoningTokens === 'number' ? `推理 ${num(usage.reasoningTokens)}` : null,
     `耗时 ${durationText(usage.durationMs)}`,
   ]
   // 先 trim 再过滤：拼装类代码最容易出"看不见的尾随空格"，那种问题光看测试期望值几乎发现不了
@@ -274,7 +315,14 @@ export const usageDetailSegments = (usage: Record<string, unknown>): string[] =>
  */
 export const usageCurrentLine = (current: Record<string, unknown> | null): string | null => {
   if (!current) return null
-  const detail = usageDetailSegments(current).join(' · ')
+  const detail = usageDetailSegments(current, 'compact').join(' · ')
+  return detail ? `本轮：${detail}` : null
+}
+
+/** 本轮明细的**精确版**（悬停用）：`本轮：输入 34,040 · 输出 917 · …` */
+export const usageCurrentLineExact = (current: Record<string, unknown> | null): string | null => {
+  if (!current) return null
+  const detail = usageDetailSegments(current, 'exact').join(' · ')
   return detail ? `本轮：${detail}` : null
 }
 

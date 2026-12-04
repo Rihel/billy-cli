@@ -209,12 +209,12 @@ describe('usageSummarySegments（分段渲染：数字要做滚动动画）', ()
 })
 
 describe('usageBreakdownRows（点击气泡的四行明细）', () => {
-  it('缓存命中 → 未缓存输入 → 缓存读取 → 输出，值是精确值 + `tok` 单位', () => {
+  it('缓存命中 → 未缓存输入 → 缓存读取 → 输出；值走紧凑写法，精确值放 exact', () => {
     expect(usageBreakdownRows(USAGE)).toEqual([
-      { key: 'cache-hit', label: '缓存命中', value: '63%' },
-      { key: 'uncached-input', label: '未缓存输入', value: '1,648 tok' },
-      { key: 'cache-read', label: '缓存读取', value: '2,816 tok' },
-      { key: 'output', label: '输出', value: '218 tok' },
+      { key: 'cache-hit', label: '缓存命中', value: '63%', exact: '63%' },
+      { key: 'uncached-input', label: '未缓存输入', value: '1.6k tok', exact: '1,648 tok' },
+      { key: 'cache-read', label: '缓存读取', value: '2.8k tok', exact: '2,816 tok' },
+      { key: 'output', label: '输出', value: '218 tok', exact: '218 tok' },
     ])
   })
 
