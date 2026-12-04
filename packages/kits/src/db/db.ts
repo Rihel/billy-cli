@@ -1,4 +1,4 @@
-import { createDb } from './create-db.js'
+import { createDb, DATA_SOURCE_NAME } from './create-db.js'
 import { deleteDataSourceByName } from 'typeorm-transactional'
 import type { EntityTarget, ObjectLiteral, Repository } from 'typeorm'
 import type { DataSource, DataSourceOptions } from 'typeorm'
@@ -65,9 +65,10 @@ export class Db implements OnApplicationBootstrap, OnApplicationShutdown {
         this.logger.info('数据库连接已关闭')
       }
       // 顺手从 typeorm-transactional 的注册表移除本条：
-      // 它按 **名字** 注册（默认 'default'），不移除的话同一进程里再次 `new Db(...)`
+      // 它按 **名字** 注册，TypeORM 1.x 的 DataSource 没有 name 字段（实测 undefined），
+      // 所以必须用注册时的同一个常量；否则删的是 undefined，同一进程里再次 `new Db(...)`
       // 会直接抛 "DataSource with name \"default\" has already added"（单测里尤其明显）
-      deleteDataSourceByName(this.dataSource.name)
+      deleteDataSourceByName(DATA_SOURCE_NAME)
     })
   }
 }

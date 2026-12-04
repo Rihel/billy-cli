@@ -5,6 +5,14 @@ import { addTransactionalDataSource, initializeTransactionalContext } from 'type
 export type PostgresDataSourceOptions = Extract<DataSourceOptions, { type: 'postgres' }>
 
 /**
+ * typeorm-transactional 的注册名。
+ *
+ * TypeORM 1.x 的 `DataSource` **没有 `name` 字段**（实测为 `undefined`），
+ * 所以注册与关闭必须共用同一个常量，不能依赖 `dataSource.name`。
+ */
+export const DATA_SOURCE_NAME = 'default'
+
+/**
  * 创建并注册 TypeORM DataSource（kits 的 Db 统一入口内部使用）。
  *
  * `type` 由本工厂固定为 postgres，调用方无需（也不应）再传 ——
@@ -20,5 +28,5 @@ export const createDb = (options: Omit<PostgresDataSourceOptions, 'type'>): Data
     ...options,
     type: 'postgres',
   } as PostgresDataSourceOptions)
-  return addTransactionalDataSource(db)
+  return addTransactionalDataSource({ name: DATA_SOURCE_NAME, dataSource: db })
 }
