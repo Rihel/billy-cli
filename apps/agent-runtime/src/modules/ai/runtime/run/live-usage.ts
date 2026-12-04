@@ -97,7 +97,7 @@ const readFullStream = (output: unknown): ReadableStream<RawChunkLike> | null =>
  * （先恢复工具、再起继续 loop 的新引擎 run），两段的累计值必须是同一个。
  *
  * @param options - run 身份与续跑基数。
- * @returns `wrap(output)`：包装后的 UI 流。
+ * @returns `wrap(output)`：包装后的 UI 流；`snapshot()`：此刻的累计值（失败 / 取消收尾要用）。
  */
 export const createLiveUsage = (options: LiveUsageOptions) => {
   let usage = options.baseUsage ?? null
@@ -158,5 +158,22 @@ export const createLiveUsage = (options: LiveUsageOptions) => {
     )
   }
 
-  return { wrap }
+  /**
+   * 读此刻的累计值。
+   *
+   * 用途：**失败 / 取消**收尾时要把这一轮已经烧掉的账记下来 —— 成功轮从 `readStreamUsage` 拿得到，
+   * 而失败轮往往连 output 都读不出（流被中断），闭包里的累计值才是唯一可靠的来源。
+   * 返回的 `usage` 是 `null` 时表示"一步都没上报过"，收尾方要按"只有子 agent 的账"处理。
+   */
+  const snapshot = (): {
+    usage: Record<string, unknown> | null
+    stepCount: number
+    durationMs: number
+  } => ({
+    usage,
+    stepCount: steps,
+    durationMs: baseDurationMs + (Date.now() - options.startedAt),
+  })
+
+  return { wrap, snapshot }
 }

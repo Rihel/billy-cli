@@ -70,6 +70,11 @@ export class ResumeTurnService {
     this.host.activeRuns.set(run.id, abort)
 
     let streamStarted = false
+    /**
+     * 实时用量的工厂：**在 try 外声明**，失败 / 取消收尾要靠它读"这一轮已经烧了多少"。
+     * （成功轮从流里读得到，失败轮往往读不出，闭包里的累计值才是可靠来源。）
+     */
+    let liveUsage: ReturnType<typeof createLiveUsage> | null = null
     /** 看护：心跳续租（写 SSE 注释帧）+ 首 token 超时（与 chatStream 同一口径） */
     const watchdog = new TurnWatchdog({
       runs: this.host.runs,
@@ -184,7 +189,7 @@ export class ResumeTurnService {
        * 于是恢复后的第一份 `data-step-usage` 是"这一轮到目前为止"的累计，而不是从 0 重数。
        * 两段流（恢复工具 + 继续 loop 的新引擎 run）共用同一个计数器。
        */
-      const liveUsage = createLiveUsage({
+      const live = createLiveUsage({
         runId: run.id,
         startedAt,
         modelRef: model.modelRef,
@@ -192,13 +197,12 @@ export class ResumeTurnService {
         baseSteps: run.stepCount ?? 0,
         baseDurationMs: run.durationMs ?? 0,
       })
+      liveUsage = live
 
       let suspendedAgain = false
       const messageIdRef: { value: string } = { value: '' }
       const consume = async (stream: unknown): Promise<void> => {
-        const reader = (
-          liveUsage.wrap(stream) as unknown as ReadableStream<UiChunkLike>
-        ).getReader()
+        const reader = (live.wrap(stream) as unknown as ReadableStream<UiChunkLike>).getReader()
         for (;;) {
           const next = await reader.read()
           if (next.done) break
@@ -361,11 +365,17 @@ export class ResumeTurnService {
       await this.host.agui.finish(response, run.id, conversation.id)
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
+      /**
+       * 这一轮**自己的**用量：优先取流里的累计快照（续跑会跨两段流，闭包里的值是唯一的累计源）。
+       * 拿不到才退回"只并子 agent"——不写 0，也不假装这一轮没花钱。
+       */
+      const ownUsage = liveUsage?.snapshot().usage ?? null
+      const recordedUsage = await rollUpUsage(this.host.runs, run.id, ownUsage)
       if (watchdog.timedOut) {
         const mapped = new ModelNoResponseError(this.host.config.firstTokenTimeoutMs)
         await this.host.runs.finish(run.id, {
           status: RunStatus.Failed,
-          usage: await rollUpUsage(this.host.runs, run.id, null),
+          usage: recordedUsage,
           errorCode: String(AppErrorCodes.ModelNoResponse),
           errorStage: RunErrorStage.Model,
           errorMessage: mapped.message,
@@ -379,13 +389,14 @@ export class ResumeTurnService {
       } else if (abort.signal.aborted) {
         await this.host.runs.finish(run.id, {
           status: RunStatus.Canceled,
+          usage: recordedUsage,
           durationMs: Date.now() - startedAt,
         })
         this.host.logger.log('ai.stream.resume_canceled', { runId: run.id })
       } else {
         await this.host.runs.finish(run.id, {
           status: RunStatus.Failed,
-          usage: await rollUpUsage(this.host.runs, run.id, null),
+          usage: recordedUsage,
           errorCode: String(AppErrorCodes.AgentFailed),
           errorStage: RunErrorStage.Model,
           errorMessage: reason,
@@ -407,7 +418,7 @@ export class ResumeTurnService {
             type: 'data-run-usage',
             data: {
               runId: run.id,
-              usage: null,
+              usage: recordedUsage,
               finishedAt: new Date().toISOString(),
               durationMs: Date.now() - startedAt,
             },
