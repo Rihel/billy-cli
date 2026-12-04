@@ -395,6 +395,26 @@ export class ResumeTurnService {
       }
       await this.host.runs.setActiveStream(run.id, null)
       await this.host.streams.clearRun(run.id)
+      /**
+       * 续跑失败 / 取消同样要把**终态时刻**送出去（底部时间靠它）：
+       * 只在已经建流时发；没建流就没人在听，发了也只是空转。
+       */
+      if (streamStarted) {
+        await this.host.agui.emit({
+          runId: run.id,
+          threadId: conversation.id,
+          chunk: {
+            type: 'data-run-usage',
+            data: {
+              runId: run.id,
+              usage: null,
+              finishedAt: new Date().toISOString(),
+              durationMs: Date.now() - startedAt,
+            },
+          },
+          response,
+        })
+      }
       if (!streamStarted) throw error
       await this.host.agui.finish(response, run.id, conversation.id)
     } finally {

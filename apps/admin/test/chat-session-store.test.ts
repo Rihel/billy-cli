@@ -263,6 +263,24 @@ describe('ChatSessionStore：按 type 归约', () => {
     expect(state.modelRef).toBe('deepseek-account/deepseek-flash')
   })
 
+  it('终态块（usage 为 null，失败 / 取消轮）也把收尾时间落下来，且不把用量覆盖成 null', () => {
+    const state = toMessageState(
+      message([
+        {
+          type: 'data-run-usage',
+          data: { runId: 'r1', usage: { inputTokens: 10, totalTokens: 10 } },
+        },
+        {
+          type: 'data-run-usage',
+          data: { runId: 'r1', usage: null, finishedAt: '2026-12-04T03:00:00.000Z' },
+        },
+      ]),
+    )
+    expect(state.finishedAt).toBe('2026-12-04T03:00:00.000Z')
+    // usage 为 null 时不覆盖上一步的用量（否则气泡里的数会凭空消失）
+    expect(state.usage).toMatchObject({ inputTokens: 10, totalTokens: 10 })
+  })
+
   it('历史块只有 usage 里的 modelRef 时也认（收尾把模型写进了 usage）', () => {
     const state = toMessageState(
       message([

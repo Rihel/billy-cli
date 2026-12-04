@@ -243,12 +243,19 @@ export const toUIMessages = (
     // 用量：实时是收尾下发的 `data-run-usage`，历史（刷新 / 切会话）只能从 runs 重建 ——
     // 缺了它，回看历史时就只剩正文、统计全空（用户看到的"统计只在当场那一轮有"）。
     // 追加在最后，与实时流的位置一致。
-    if (run?.usage) {
+    /**
+     * 终态时间块：**只要 run 已经结束就挂**，不再以"有没有 usage"为条件。
+     *
+     * 取消轮的 `usage` 是 null（不并账），早先因此整块都不挂 —— 刷新后底部就退化成
+     * 显示开始时间（错的）。这里把 `usage` 允许为 null：前端只取 `finishedAt`，
+     * 用量那部分本来就有"没有 token 就不渲染"的判据。
+     */
+    if (run?.usage || run?.finishedAt) {
       parts.push({
         type: 'data-run-usage',
         data: {
           runId,
-          usage: run.usage,
+          usage: run.usage ?? null,
           // 收尾时间：消息底部显示 `10:52`；模型从 `usage.modelRef` 读（收尾时写进去的）
           finishedAt:
             run.finishedAt instanceof Date

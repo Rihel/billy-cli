@@ -237,12 +237,12 @@ export const ChatMessage = memo(function ChatMessage({
   /**
    * 底部的**时刻**（`10:52`）：助手用**收尾时间**、用户用**发送时间**。
    *
-   * 助手优先 `finishedAt`（这轮什么时候结束），失败 / 取消那轮没有收尾块，回落 `createdAt`（开始时间）——
-   * 有总比没有强，但不会把开始时间伪装成结束时间：两者的来源不同，值都来自服务端/Browser 真实时间。
-   * 拿不到就整段不渲染（不显示 `--:--`）。
+   * 助手用收尾时刻 `finishedAt`（失败 / 取消轮现在也会下发终态块）、用户用发送时刻 `createdAt`。
+   * 拿不到就整段不渲染（不显示 `--:--`，也不拿开始时间冒充结束时间）。
    */
   const timeText = useMemo(() => {
-    const source = isUser ? message.createdAt : (message.finishedAt ?? message.createdAt)
+    // 助手**只认完成时刻**：没有就不显示，绝不拿开始时间冒充（取消轮早先就是这么错的）
+    const source = isUser ? message.createdAt : message.finishedAt
     if (!source) return null
     const time = Date.parse(source)
     if (!Number.isFinite(time)) return null

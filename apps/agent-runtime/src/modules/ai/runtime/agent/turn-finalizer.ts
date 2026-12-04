@@ -118,6 +118,15 @@ export interface FailTurnDeps {
   cascadeStop: (runId: string, conversationId: string) => Promise<void>
   /** 失败的一轮也留个会话名（首轮 / 用户消息才需要） */
   writeFallbackTitle?: () => Promise<void>
+  /**
+   * 把**终态时刻**发给客户端（可选：无头队列 / 子 agent 不传）。
+   *
+   * 为什么失败 / 取消也要发：消息底部显示的是"这一轮什么时候结束"，
+   * 而成功轮靠 `data-run-usage` 带时间、失败轮原本什么都不发 —— 界面上就成了"这轮没有时间"，
+   * 取消轮刷新后还会退化成显示开始时间（错的）。这里复用同一个 part 形状（`usage: null`），
+   * 前端只取 `finishedAt`，不会把 null 用量当成"0 token"。
+   */
+  emitEnd?: (chunk: unknown) => Promise<unknown>
 }
 
 export interface FailTurnInput {
@@ -155,6 +164,22 @@ export interface FailTurnInput {
  *
  * 返回 `canceled` 还是 `failed`，供无头队列把结果返回给调度器。
  */
+/**
+ * 终态块：与 `data-run-usage` **同一个 part 类型**，`usage` 留空。
+ *
+ * 复用同一个形状的原因：前端已经处理过它（取 `finishedAt`、`usage` 缺失就沿用上一步的值），
+ * 新造一个 `data-run-end` 反而要再补一套 reducer 与"未识别片段"的判断。
+ */
+const endChunk = (input: FailTurnInput): unknown => ({
+  type: 'data-run-usage',
+  data: {
+    runId: input.runId,
+    usage: null,
+    finishedAt: new Date().toISOString(),
+    durationMs: input.durationMs,
+  },
+})
+
 export const finishFailedTurn = async (
   deps: FailTurnDeps,
   input: FailTurnInput,
@@ -164,6 +189,7 @@ export const finishFailedTurn = async (
       status: RunStatus.Canceled,
       durationMs: input.durationMs,
     })
+    await deps.emitEnd?.(endChunk(input))
     await deps.timelines.append({
       conversationId: input.conversationId,
       runId: input.runId,
@@ -205,6 +231,7 @@ export const finishFailedTurn = async (
       : { raw: input.reason },
     durationMs: input.durationMs,
   })
+  await deps.emitEnd?.(endChunk(input))
   if (!input.skipErrorRow) {
     await deps.timelines.append({
       conversationId: input.conversationId,

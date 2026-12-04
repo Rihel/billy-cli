@@ -316,6 +316,24 @@ export class StreamTurnService {
             cascadeStop(this.host.cascadeStopDeps, runId, conversationId),
           writeFallbackTitle: () =>
             writeFallbackTitle(this.host.titleDeps, conversation, input.message),
+          /**
+           * 失败 / 取消也要把"这一轮什么时候结束"发出去（底部时间靠它，否则只能等刷新）。
+           *
+           * **只在已经建流时才发**：建流前的失败（模型解析 / 附件 / 上下文）必须把错误码抛回 HTTP，
+           * 提前写一帧会把响应头定成 200，客户端就再也看不到"去后台配模型"这类可行动的原因了
+           * （`ai-stream-e2e` 的"建流前失败"用例就是守这条）。
+           */
+          ...(streamStarted
+            ? {
+                emitEnd: (chunk: unknown) =>
+                  this.host.agui.emit({
+                    runId: run.id,
+                    threadId: conversation.id,
+                    chunk,
+                    response,
+                  }),
+              }
+            : {}),
         },
         {
           kind: timedOut ? 'timeout' : canceled ? 'canceled' : 'failed',
