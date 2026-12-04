@@ -218,6 +218,11 @@ export const toUIMessages = (
      * （附件是它的全部内容）。附件元数据从同一批用户事件里取。
      */
     if (userText || attachments.length > 0) {
+      /**
+       * 用户消息的**发送时刻**：取这条用户文本事件的 `startedAt`（服务端落库时记的），
+       * 底部要显示 `10:52`；拿不到就不带 metadata（前端不显示时间，不编造）。
+       */
+      const userStartedAt = toIsoTime(userItems[0]?.startedAt)
       messages.push({
         // 用户消息没有 messageId（服务端只在助手侧落），用稳定的 run 前缀 id
         id: userMessageId ?? `${runId}-user`,
@@ -226,6 +231,7 @@ export const toUIMessages = (
           ...(userText ? [{ type: 'text' as const, text: userText }] : []),
           ...toFileParts(attachments),
         ],
+        ...(userStartedAt ? { metadata: { createdAt: userStartedAt } } : {}),
       })
     }
 
@@ -263,9 +269,32 @@ export const toUIMessages = (
      * 这轮真正的内容由重连补发（或下次刷新）补上，不需要历史先占一个空位。
      */
     if (parts.length === 0) continue
-    messages.push({ id: assistantMessageId ?? `${runId}-assistant`, role: 'assistant', parts })
+    /**
+     * 助手消息的**开始时刻**：`runs.started_at` 优先（同一轮只有一个），缺了用时间线里第一条
+     * 助手事件的 `startedAt`。底部优先显示收尾时间，拿不到才回落到它。
+     */
+    const assistantStartedAt = toIsoTime(run?.startedAt ?? sorted[0]?.startedAt)
+    messages.push({
+      id: assistantMessageId ?? `${runId}-assistant`,
+      role: 'assistant',
+      parts,
+      ...(assistantStartedAt ? { metadata: { createdAt: assistantStartedAt } } : {}),
+    })
   }
   return messages
+}
+
+/**
+ * 时间线 / 运行记录里的时间字段 → ISO 字符串。
+ *
+ * `dateField` 落库回来可能是 `Date`、字符串或 null；这里统一成 ISO，前端 `Date.parse` 直接用。
+ * 认不出的返回 `null`（调用方决定显示什么，**不编造时间**）。
+ */
+const toIsoTime = (value: unknown): string | null => {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString()
+  if (typeof value !== 'string' || !value) return null
+  const time = Date.parse(value)
+  return Number.isFinite(time) ? new Date(time).toISOString() : null
 }
 
 /** 工具卡的最小结构（AI SDK 的 `dynamic-tool` part；这里只用到这几个字段） */

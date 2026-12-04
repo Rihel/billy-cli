@@ -235,19 +235,23 @@ export const ChatMessage = memo(function ChatMessage({
   const attachments = toAttachmentItems(message.files, message.id)
 
   /**
-   * 答复的**收尾时刻**（`10:52`）：DSH 的回复底部有它，用来快速判断"这是刚发生的还是旧的"。
-   * 只给助手消息；拿不到就整段不渲染（不显示 `--:--`）。
+   * 底部的**时刻**（`10:52`）：助手用**收尾时间**、用户用**发送时间**。
+   *
+   * 助手优先 `finishedAt`（这轮什么时候结束），失败 / 取消那轮没有收尾块，回落 `createdAt`（开始时间）——
+   * 有总比没有强，但不会把开始时间伪装成结束时间：两者的来源不同，值都来自服务端/Browser 真实时间。
+   * 拿不到就整段不渲染（不显示 `--:--`）。
    */
-  const finishedAtText = useMemo(() => {
-    if (isUser || !message.finishedAt) return null
-    const time = Date.parse(message.finishedAt)
+  const timeText = useMemo(() => {
+    const source = isUser ? message.createdAt : (message.finishedAt ?? message.createdAt)
+    if (!source) return null
+    const time = Date.parse(source)
     if (!Number.isFinite(time)) return null
     return new Date(time).toLocaleTimeString('zh-CN', {
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,
     })
-  }, [isUser, message.finishedAt])
+  }, [isUser, message.createdAt, message.finishedAt])
 
   const ownedToolCalls = useMemo(() => {
     const owned = new Set<string>()
@@ -318,8 +322,8 @@ export const ChatMessage = memo(function ChatMessage({
         <MessageActions className="-mt-1">
           <MessageCopyMenu message={message.source} />
         </MessageActions>
-        {finishedAtText ? (
-          <span className="shrink-0 text-[11px] text-muted-foreground">{finishedAtText}</span>
+        {timeText ? (
+          <span className="shrink-0 text-[11px] text-muted-foreground">{timeText}</span>
         ) : null}
         {!isUser && message.usage ? (
           <MessageUsage usage={message.usage} modelRef={message.modelRef} />

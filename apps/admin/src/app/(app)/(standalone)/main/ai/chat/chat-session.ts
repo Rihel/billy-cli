@@ -125,8 +125,10 @@ export interface ChatMessageState {
   files: ChatAttachmentInfo[]
   plan: MessagePlan | null
   usage: Record<string, unknown> | null
-  /** 这一轮收尾的时间（ISO）：消息底部显示 `10:52`，历史里由 `runs.finished_at` 重建 */
+  /** 这一轮收尾的时间（ISO）：助手消息底部显示 `10:52`，历史里由 `runs.finished_at` 重建 */
   finishedAt: string | null
+  /** 这条**发出/开始**的时间（ISO）：用户消息底部显示 `10:52`，历史里由时间线的 `startedAt` 重建 */
+  createdAt: string | null
   /** 这一轮用的模型（`providerSlug/modelKey`）：气泡里显示"提供方 / 模型" */
   modelRef: string | null
   /** 事件 part 的归组结果（`toolCallId` → 事件；渲染工具卡时取） */
@@ -178,6 +180,18 @@ const toToolPart = (part: unknown): ChatToolPartLike | null => {
   }
 }
 
+/**
+ * 消息上的**发送时间**：来自 `metadata.sentAt`（实时发送时记的）或 `metadata.createdAt`（历史重建填的）。
+ * 两个键是弱约定（类型系统管不到），所以这里自己把住类型。
+ */
+const metadataTimeOf = (message: UIMessage): string | null => {
+  const metadata = (message as { metadata?: unknown }).metadata
+  if (!metadata || typeof metadata !== 'object') return null
+  const record = metadata as { sentAt?: unknown; createdAt?: unknown }
+  const value = record.sentAt ?? record.createdAt
+  return typeof value === 'string' && value ? value : null
+}
+
 /** 空的消息状态（历史与实时都从这里起手） */
 export const createMessageState = (message: UIMessage): ChatMessageState => ({
   id: message.id,
@@ -187,6 +201,7 @@ export const createMessageState = (message: UIMessage): ChatMessageState => ({
   plan: null,
   usage: null,
   finishedAt: null,
+  createdAt: metadataTimeOf(message),
   modelRef: null,
   eventsByCall: new Map(),
   applied: 0,
@@ -500,13 +515,14 @@ const reduceMessage = (
   let plan = state.plan
   let usage = state.usage
   let finishedAt = state.finishedAt
+  let createdAt = state.createdAt
   let modelRef = state.modelRef
   let eventsByCall = state.eventsByCall
   let changed = false
 
   for (let index = Math.max(0, from); index < message.parts.length; index += 1) {
     const patch = applyPart(
-      { ...state, units, files, plan, usage, finishedAt, modelRef, eventsByCall },
+      { ...state, units, files, plan, usage, finishedAt, createdAt, modelRef, eventsByCall },
       message,
       index,
     )
@@ -517,6 +533,7 @@ const reduceMessage = (
     if (patch.plan !== undefined) plan = patch.plan
     if (patch.usage !== undefined) usage = patch.usage
     if (patch.finishedAt !== undefined) finishedAt = patch.finishedAt
+    if (patch.createdAt !== undefined) createdAt = patch.createdAt
     if (patch.modelRef !== undefined) modelRef = patch.modelRef
     if (patch.eventsByCall) eventsByCall = patch.eventsByCall
   }
@@ -535,6 +552,7 @@ const reduceMessage = (
     plan,
     usage,
     finishedAt,
+    createdAt,
     modelRef,
     eventsByCall,
     applied: message.parts.length,

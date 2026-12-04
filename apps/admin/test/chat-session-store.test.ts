@@ -225,6 +225,26 @@ describe('ChatSessionStore：按 type 归约', () => {
     expect(store.getSnapshot().messages[0]).toBe(first)
   })
 
+  it('用户消息的发送时间从 metadata.sentAt 读（历史用 metadata.createdAt）', () => {
+    const live = toMessageState({
+      ...message([{ type: 'text', text: '问一句' }]),
+      role: 'user',
+      metadata: { sentAt: '2026-12-04T02:50:00.000Z' },
+    })
+    expect(live.createdAt).toBe('2026-12-04T02:50:00.000Z')
+
+    const history = toMessageState({
+      ...message([{ type: 'text', text: '历史里的问句' }]),
+      role: 'user',
+      metadata: { createdAt: '2026-12-04T02:40:00.000Z' },
+    })
+    expect(history.createdAt).toBe('2026-12-04T02:40:00.000Z')
+  })
+
+  it('没有 metadata 时时间为 null（不编造时间）', () => {
+    expect(toMessageState(message([{ type: 'text', text: '没时间' }])).createdAt).toBeNull()
+  })
+
   it('收尾用量块同时落下收尾时间与模型（消息底部的时间与「提供方 / 模型」靠它）', () => {
     const state = toMessageState(
       message([

@@ -1349,7 +1349,11 @@ export function ChatConversation({ conversationId }: { conversationId: string })
               // （part 里装的是预览地址，服务端要的是 key，见 prepareSendMessagesRequest）
               ...(messageFiles.length > 0 ? { files: messageFiles } : {}),
             },
-            { metadata: { attachments } },
+            /**
+             * `sentAt` 是**发送时刻**（本地时间）：用户消息底部要显示 `10:52`。
+             * 历史里由时间线的 `startedAt` 重建；实时这条只能自己记 —— 服务端要等这轮落库才有时间。
+             */
+            { metadata: { attachments, sentAt: new Date().toISOString() } },
           ).catch((sendError: unknown) => {
             toastError(sendError instanceof Error ? sendError.message : '发送失败，请重试')
           })
