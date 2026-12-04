@@ -285,22 +285,23 @@ export const ChatMessage = memo(function ChatMessage({
         **常显**，不跟动作图标一起悬停淡入：用量是读的信息，不是操作；而且它必须能被"扫"
         （对比哪一轮贵），悬停才出现等于没有。
       */}
-      <div className="flex w-full items-center gap-2">
-        <MessageActions
-          className={cn(
-            // 触屏没有 hover：复制入口在手机上必须常显，否则永远点不到；
-            // lg 起恢复「悬停淡入」（配合 focus-within 保留键盘可达），桌面观感不变。
-            '-mt-1 transition-opacity focus-within:opacity-100 lg:opacity-0 lg:group-hover:opacity-100',
-            isUser && 'justify-end',
-          )}
-        >
+      {/*
+        每条消息底部的**一整栏**（复制 + 本轮用量）：
+        - **统一左对齐**（用户气泡也一样）：动作与用量都贴着消息左边，不再一端一个；
+        - **悬停才出现**（2026-12-04 用户口径）：这一栏是"工具"，不是内容；常显会跟正文抢注意力。
+          触屏没有 hover（手机上必须能点到），所以 `lg` 以下常显；
+          键盘用 `focus-within` 兜住（Tab 进去就显形）。
+      */}
+      <div
+        className={cn(
+          'flex w-full items-center gap-3 pt-1 transition-opacity',
+          'opacity-100 focus-within:opacity-100 lg:opacity-0 lg:group-hover:opacity-100',
+        )}
+      >
+        <MessageActions className="-mt-1">
           <MessageCopyMenu message={message.source} />
         </MessageActions>
-        {!isUser && message.usage ? (
-          <div className="ml-auto">
-            <MessageUsage usage={message.usage} />
-          </div>
-        ) : null}
+        {!isUser && message.usage ? <MessageUsage usage={message.usage} /> : null}
       </div>
     </Message>
   )
