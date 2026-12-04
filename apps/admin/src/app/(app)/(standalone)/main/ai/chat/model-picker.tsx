@@ -1,23 +1,21 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { Badge, Button } from '@repo/ui'
-// ai-elements 走子路径（不进 barrel，见 docs/design/ai-agent.md §1）
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ModelSelector,
-  ModelSelectorContent,
-  ModelSelectorEmpty,
-  ModelSelectorGroup,
-  ModelSelectorInput,
-  ModelSelectorItem,
-  ModelSelectorList,
-  ModelSelectorLogo,
-  ModelSelectorLogoGroup,
-  ModelSelectorName,
-  ModelSelectorTrigger,
-} from '@repo/ui/components/ai-elements/model-selector.tsx'
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+  Badge,
+  Button,
+  cn,
+  Input,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@repo/ui'
 import type { AiAvailableModelModel } from '@repo/shared'
-import { ChevronsUpDownIcon } from 'lucide-react'
+import { CheckIcon, ChevronsUpDownIcon, SearchIcon } from 'lucide-react'
 import { useAvailableModels } from './use-available-models'
 
 /**
@@ -50,13 +48,25 @@ function ModelModalityBadges({ inputModalities }: { inputModalities: string[] | 
   )
 }
 
+/** 供应商首字母色片：不加载 models.dev 的远程图标，离线也不会有半张空白 */
+const ProviderGlyph = ({ name }: { name: string }) => (
+  <span
+    aria-hidden
+    className="grid size-5 shrink-0 place-items-center rounded-md bg-surface-3 text-[10px] font-medium text-muted-foreground"
+  >
+    {Array.from(name)[0] ?? '?'}
+  </span>
+)
+
 /**
- * 模型选择器（会话页顶部）—— **只列后台配过且启用的模型**。
+ * 模型选择器（输入区右侧）—— **只列后台配过且启用的模型**。
  *
  * 数据源是 `POST /agent/models`（服务端按"供应商启用 + 模型启用"过滤，见设计文档 §4.9）：
  * 选择器里能看到的每一个模型都是确定能用的，不存在"选了之后才发现不能用"。
  *
- * 库空时不给可点的入口，直接提示去后台配 —— 这是"agent 只能使用配的模型"的界面表达。
+ * 形态（2026-12-04 用户口径）：**气泡里按供应商分组，每家是一个可展开的折叠项**，
+ * 展开才看它的模型清单 —— 模型多起来时（一家十几条）平铺会把整屏占满、也看不出"这是哪家的"。
+ * 默认展开**当前选中模型所在的那一家**，其余收着；搜索时自动展开命中的家。
  */
 export function ModelPicker({
   value,
@@ -69,10 +79,19 @@ export function ModelPicker({
   disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
+  const [keyword, setKeyword] = useState('')
+  /** 打开弹层时把焦点放到搜索框：模型多时用户第一件事就是搜 */
+  const searchRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!open) return
+    // 等 popover 完成挂载再聚焦（Base UI 的弹层是异步插入的）
+    const timer = window.setTimeout(() => searchRef.current?.focus(), 0)
+    return () => window.clearTimeout(timer)
+  }, [open])
 
   const { models, current, isFetching, isError, error, refetch } = useAvailableModels(value)
 
-  // 按供应商分组：同一家的模型放一起，便于在长列表里找
+  /** 按供应商分组（保持服务端返回顺序，不做二次排序） */
   const grouped = useMemo(() => {
     const byProvider = new Map<string, AiAvailableModelModel[]>()
     for (const model of models) {
@@ -82,6 +101,38 @@ export function ModelPicker({
     }
     return [...byProvider.entries()]
   }, [models])
+
+  const searching = keyword.trim() !== ''
+  /** 搜索时只留命中的模型与它们的供应商；没命中的家不出现 */
+  const visibleGroups = useMemo(() => {
+    if (!searching) return grouped
+    const needle = keyword.trim().toLowerCase()
+    return grouped
+      .map(
+        ([providerName, items]) =>
+          [
+            providerName,
+            items.filter((model) =>
+              `${model.displayName} ${model.modelRef}`.toLowerCase().includes(needle),
+            ),
+          ] as [string, AiAvailableModelModel[]],
+      )
+      .filter(([, items]) => items.length > 0)
+  }, [grouped, keyword, searching])
+
+  /**
+   * 展开哪几家：默认是"当前选中模型所在的那一家"（没有选中就第一家）；
+   * 搜索时全部展开（否则用户还得再点一次才知道命中在哪家）。
+   */
+  const defaultExpanded = useMemo(() => {
+    const owner = grouped.find(([, items]) => items.some((model) => model.id === current?.id))
+    const first = owner ?? grouped[0]
+    return first ? [first[0]] : []
+  }, [grouped, current?.id])
+  const [expanded, setExpanded] = useState<string[] | null>(null)
+  const expandedValue = searching
+    ? visibleGroups.map(([providerName]) => providerName)
+    : (expanded ?? defaultExpanded)
 
   /**
    * 三种状态必须分清（踩过）：**加载失败** ≠ **确实没配模型**。
@@ -117,9 +168,24 @@ export function ModelPicker({
     )
   }
 
+  const choose = (model: AiAvailableModelModel): void => {
+    onChange(model.id)
+    setOpen(false)
+    setKeyword('')
+  }
+
   return (
-    <ModelSelector open={open} onOpenChange={setOpen}>
-      <ModelSelectorTrigger
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) {
+          setKeyword('')
+          setExpanded(null)
+        }
+      }}
+    >
+      <PopoverTrigger
         render={
           /**
            * 390px 的输入区 footer 只有 ~346px，模型按钮原来的 224px（`max-w-56`）加上
@@ -131,58 +197,99 @@ export function ModelPicker({
             size="sm"
             disabled={disabled}
             className="max-w-40 gap-2 sm:max-w-56"
-          >
-            <span className="truncate">{current?.displayName ?? '选择模型'}</span>
-            {current ? <ModelModalityBadges inputModalities={current.inputModalities} /> : null}
-            <ChevronsUpDownIcon className="size-3.5 shrink-0 opacity-60" />
-          </Button>
+          />
         }
-      />
-      <ModelSelectorContent title="选择模型">
-        <ModelSelectorInput placeholder="搜索模型…" />
-        <ModelSelectorList>
-          <ModelSelectorEmpty>没有匹配的模型</ModelSelectorEmpty>
-          {grouped.map(([providerName, items]) => (
-            <ModelSelectorGroup key={providerName} heading={providerName}>
-              {items.map((model) => (
-                <ModelSelectorItem
-                  key={model.id}
-                  value={`${model.modelRef} ${model.displayName}`}
-                  /**
-                   * 当前项打勾**用 CommandItem 自带的那个勾**（`group-data-[checked=true]` 控显隐）。
-                   * 自己再画一个会多占 `8 + 16`px，行里还会出现两个勾图标 —— 窄弹窗下这笔开销
-                   * 直接落在"模型名被挤没"上。
-                   */
-                  data-checked={current?.id === model.id ? 'true' : undefined}
-                  onSelect={() => {
-                    onChange(model.id)
-                    setOpen(false)
-                  }}
-                >
-                  <ModelSelectorLogoGroup>
-                    {/* 图标来自 models.dev；provider slug 对不上时浏览器会静默失败，不影响使用 */}
-                    <ModelSelectorLogo provider={model.providerSlug} />
-                  </ModelSelectorLogoGroup>
-                  <ModelSelectorName>{model.displayName}</ModelSelectorName>
-                  <ModelModalityBadges inputModalities={model.inputModalities} />
-                  {/* `provider/model` 与窗口是"辅助信息"：挤的时候让它们先缩 / 先截断，名字后让 */}
-                  <span
-                    className="min-w-0 shrink truncate font-mono text-xs text-muted-foreground"
-                    title={model.modelRef}
-                  >
-                    {model.modelRef}
-                  </span>
-                  {model.contextWindow ? (
-                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                      {Math.round(model.contextWindow / 1000)}K
-                    </span>
-                  ) : null}
-                </ModelSelectorItem>
-              ))}
-            </ModelSelectorGroup>
-          ))}
-        </ModelSelectorList>
-      </ModelSelectorContent>
-    </ModelSelector>
+      >
+        <span className="truncate">{current?.displayName ?? '选择模型'}</span>
+        {current ? <ModelModalityBadges inputModalities={current.inputModalities} /> : null}
+        <ChevronsUpDownIcon className="size-3.5 shrink-0 opacity-60" />
+      </PopoverTrigger>
+
+      <PopoverContent side="top" align="end" sideOffset={6} className="w-80 gap-0 p-0">
+        <div className="flex items-center gap-2 border-b border-border/60 px-2.5 py-2">
+          <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <Input
+            ref={searchRef}
+            value={keyword}
+            onChange={(event) => setKeyword(event.target.value)}
+            placeholder="搜索模型 / 标识…"
+            aria-label="搜索模型"
+            className="h-6 bg-transparent px-1 ring-0 focus-visible:ring-0"
+          />
+        </div>
+
+        <div className="max-h-80 overflow-y-auto p-1.5">
+          {visibleGroups.length === 0 ? (
+            <p className="px-2 py-6 text-center text-xs text-muted-foreground">没有匹配的模型</p>
+          ) : (
+            <Accordion
+              className="gap-0"
+              value={expandedValue}
+              onValueChange={(next) => setExpanded(next as string[])}
+            >
+              {visibleGroups.map(([providerName, items]) => {
+                const holdsCurrent = items.some((model) => model.id === current?.id)
+                return (
+                  <AccordionItem key={providerName} value={providerName} className="not-last:pb-0">
+                    <AccordionTrigger className="gap-2 rounded-md px-2 py-2 text-xs font-normal hover:bg-surface-2 hover:no-underline">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <ProviderGlyph name={providerName} />
+                        <span className="truncate font-medium">{providerName}</span>
+                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                          {items.length}
+                        </span>
+                        {/* 收起来的时候也要能看出"当前用的是这家的" */}
+                        {holdsCurrent && expandedValue.includes(providerName) === false ? (
+                          <span className="shrink-0 rounded bg-brand/12 px-1 text-[10px] text-brand">
+                            当前
+                          </span>
+                        ) : null}
+                      </span>
+                    </AccordionTrigger>
+                    <AccordionContent className="pb-1">
+                      <div className="flex flex-col">
+                        {items.map((model) => {
+                          const selected = current?.id === model.id
+                          return (
+                            <button
+                              key={model.id}
+                              type="button"
+                              onClick={() => choose(model)}
+                              className={cn(
+                                'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors',
+                                selected ? 'bg-brand/10 text-brand' : 'hover:bg-surface-2',
+                              )}
+                            >
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate">{model.displayName}</span>
+                                <span
+                                  className="block truncate font-mono text-[10px] text-muted-foreground"
+                                  title={model.modelRef}
+                                >
+                                  {model.modelRef}
+                                </span>
+                              </span>
+                              <ModelModalityBadges inputModalities={model.inputModalities} />
+                              {model.contextWindow ? (
+                                <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+                                  {Math.round(model.contextWindow / 1000)}K
+                                </span>
+                              ) : null}
+                              {selected ? (
+                                <CheckIcon className="size-3.5 shrink-0" aria-hidden />
+                              ) : null}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                )
+              })}
+            </Accordion>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
