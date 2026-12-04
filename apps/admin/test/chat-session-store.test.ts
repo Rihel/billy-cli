@@ -225,6 +225,41 @@ describe('ChatSessionStore：按 type 归约', () => {
     expect(store.getSnapshot().messages[0]).toBe(first)
   })
 
+  it('收尾用量块同时落下收尾时间与模型（消息底部的时间与「提供方 / 模型」靠它）', () => {
+    const state = toMessageState(
+      message([
+        {
+          type: 'data-run-usage',
+          data: {
+            runId: 'r1',
+            usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
+            modelRef: 'deepseek-account/deepseek-flash',
+            finishedAt: '2026-12-04T02:52:00.000Z',
+          },
+        },
+      ]),
+    )
+    expect(state.finishedAt).toBe('2026-12-04T02:52:00.000Z')
+    expect(state.modelRef).toBe('deepseek-account/deepseek-flash')
+  })
+
+  it('历史块只有 usage 里的 modelRef 时也认（收尾把模型写进了 usage）', () => {
+    const state = toMessageState(
+      message([
+        {
+          type: 'data-run-usage',
+          data: {
+            runId: 'r1',
+            usage: { totalTokens: 15, modelRef: 'openai-account/gpt-5' },
+            finishedAt: null,
+          },
+        },
+      ]),
+    )
+    expect(state.modelRef).toBe('openai-account/gpt-5')
+    expect(state.finishedAt).toBeNull()
+  })
+
   it('toMessageState 与 store 归约出同一份单元（右栏历史视图复用同一套映射）', () => {
     const state = toMessageState(message([{ type: 'text', text: '历史正文', state: 'done' }]))
     expect(state.units).toHaveLength(1)

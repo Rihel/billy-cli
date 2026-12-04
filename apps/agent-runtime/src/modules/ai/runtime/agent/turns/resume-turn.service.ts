@@ -187,6 +187,7 @@ export class ResumeTurnService {
       const liveUsage = createLiveUsage({
         runId: run.id,
         startedAt,
+        modelRef: model.modelRef,
         baseUsage: (run.usage ?? null) as Record<string, unknown> | null,
         baseSteps: run.stepCount ?? 0,
         baseDurationMs: run.durationMs ?? 0,
@@ -347,6 +348,8 @@ export class ResumeTurnService {
           stepCount: (run.stepCount ?? 0) + steps.length,
           toolCallCount: (run.toolCallCount ?? 0) + persisted.toolCallCount,
           durationMs: (run.durationMs ?? 0) + (Date.now() - startedAt),
+          // 续跑同样带上模型：气泡里的「提供方 / 模型」不能因为续跑就空着
+          model: { ref: model.modelRef, name: model.displayName },
           firstTokenMs: null,
           logEvent: 'ai.stream.resumed',
           logFields: { stepCount: steps.length },

@@ -15,7 +15,14 @@ import { usageBreakdownRows, usageTotalText } from './format'
  * 没有 provider/model；要显示得让服务端把 run 的模型并进用量块 —— 那是加数据，不是调样式，
  * 等要做的时候一起（历史轮次尤其要按轮取，不能拿"当前选的模型"顶替）。
  */
-export function MessageUsage({ usage }: { usage: Record<string, unknown> | null }) {
+export function MessageUsage({
+  usage,
+  modelRef,
+}: {
+  usage: Record<string, unknown> | null
+  /** 这一轮用的模型（`providerSlug/modelKey`）；历史里从 `usage.modelRef` 重建 */
+  modelRef?: string | null
+}) {
   const total = usageTotalText(usage)
   const rows = usageBreakdownRows(usage)
   if (!total) return null
@@ -45,6 +52,14 @@ export function MessageUsage({ usage }: { usage: Record<string, unknown> | null 
             {total.value}
           </span>
         </div>
+        {modelRef ? (
+          <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-border/60 pt-2">
+            <dt className="text-muted-foreground">提供方 / 模型</dt>
+            <dd className="min-w-0 truncate font-mono text-[11px]" title={modelRef}>
+              {modelRef}
+            </dd>
+          </div>
+        ) : null}
         {rows.length > 0 ? (
           <dl className="mt-2 flex flex-col gap-1 border-t border-border/60 pt-2">
             {rows.map((row) => (

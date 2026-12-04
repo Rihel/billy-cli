@@ -243,6 +243,13 @@ export const toUIMessages = (
         data: {
           runId,
           usage: run.usage,
+          // 收尾时间：消息底部显示 `10:52`；模型从 `usage.modelRef` 读（收尾时写进去的）
+          finishedAt:
+            run.finishedAt instanceof Date
+              ? run.finishedAt.toISOString()
+              : typeof run.finishedAt === 'string'
+                ? run.finishedAt
+                : null,
           stepCount: run.stepCount,
           toolCallCount: run.toolCallCount,
           durationMs: run.durationMs ?? null,

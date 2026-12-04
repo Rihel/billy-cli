@@ -395,6 +395,8 @@ describe('toUIMessages', () => {
     expect((usagePart as { data: unknown }).data).toEqual({
       runId: ROOT_RUN,
       usage: { inputTokens: 120, outputTokens: 30, totalTokens: 150, cacheReadTokens: null },
+      // 收尾时间：fixture 的 run 没有 finishedAt，如实给 null（不编造时间）
+      finishedAt: null,
       stepCount: 2,
       toolCallCount: 1,
       durationMs: 1234,

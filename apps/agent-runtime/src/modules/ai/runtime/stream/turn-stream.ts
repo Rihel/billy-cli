@@ -24,6 +24,8 @@ export interface TurnStreamDeps {
 
 export interface OpenTurnStreamInput {
   run: { id: string; engineRunId: string }
+  /** 这一轮用的模型（写进实时用量块，气泡里显示「提供方 / 模型」） */
+  modelRef?: string
   conversationId: string
   /** 同一 run 多次建流时的后缀（续跑 / 队列各一个，便于区分） */
   streamIdSuffix?: string
@@ -99,6 +101,8 @@ export interface PipeTurnStreamInput {
   messages: unknown
   streamOptions: Record<string, unknown>
   run: { id: string; engineRunId: string }
+  /** 这一轮用的模型（写进实时用量块，气泡里显示「提供方 / 模型」） */
+  modelRef?: string
   conversationId: string
   startedAt: number
   recorder: StreamRecorder
@@ -127,7 +131,11 @@ export const pipeTurnStream = async (
     stream: (messages: unknown, options: Record<string, unknown>) => Promise<unknown>
   }
   const output = await agent.stream(input.messages, input.streamOptions)
-  const uiStream = createLiveUsage({ runId: input.run.id, startedAt: input.startedAt }).wrap(output)
+  const uiStream = createLiveUsage({
+    runId: input.run.id,
+    startedAt: input.startedAt,
+    ...(input.modelRef ? { modelRef: input.modelRef } : {}),
+  }).wrap(output)
 
   if (input.response) {
     const recorded = (uiStream as unknown as ReadableStream<Record<string, unknown>>).pipeThrough(

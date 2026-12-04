@@ -156,6 +156,7 @@ export class StreamTurnService {
         agent,
         messages: built.messages,
         startedAt,
+        modelRef: model.modelRef,
         streamOptions: {
           maxSteps: AGENT_MAX_STEPS,
           // 工具调用并发策略：`called` = 只有真的调用了挂起类工具的那一步才串行。
@@ -284,6 +285,8 @@ export class StreamTurnService {
           stepCount: steps.length,
           toolCallCount: persisted.toolCallCount,
           durationMs,
+          // 气泡里的「提供方 / 模型」：随用量一起下发，并写进 usage 的非 token 字段
+          model: { ref: model.modelRef, name: model.displayName },
           firstTokenMs:
             recorder.firstOutputAtMs === null ? null : recorder.firstOutputAtMs - startedAt,
           logEvent: 'ai.stream.succeeded',

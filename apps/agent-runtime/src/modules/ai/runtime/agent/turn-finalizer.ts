@@ -37,6 +37,13 @@ export interface SucceedTurnInput {
   skipUsageEvent?: boolean
   /** 日志附加字段（例如队列路径的 origin） */
   logFields?: Record<string, unknown>
+  /**
+   * 这一轮用的模型（`providerSlug/modelKey` + 展示名）。
+   *
+   * 为什么要随用量一起下发：气泡里要显示"提供方 / 模型"（DSH 有这一行），
+   * 而 `runs` 上没有模型字段 —— 写进 `usage` 的非 token 字段，历史重建时就能一起带回来。
+   */
+  model?: { ref: string; name: string | null }
 }
 
 /**
@@ -53,9 +60,17 @@ export const finishSucceededTurn = async (
   deps: SucceedTurnDeps,
   input: SucceedTurnInput,
 ): Promise<void> => {
+  /**
+   * 模型标识写进 usage 的**非 token 字段**（`modelRef` / `modelName`）：
+   * 历史回看时时间线只带得出 `runs.usage`，不写进去的话"这一轮用的哪个模型"就只剩实时可见。
+   * 计费/统计只读 token 字段，多这两个键不影响任何聚合（网关对账也只读 `totalTokens`）。
+   */
+  const usage = input.model
+    ? { ...input.usage, modelRef: input.model.ref, modelName: input.model.name }
+    : input.usage
   await deps.runs.finish(input.runId, {
     status: RunStatus.Succeeded,
-    usage: input.usage,
+    usage,
     stepCount: input.stepCount,
     toolCallCount: input.toolCallCount,
     durationMs: input.durationMs,
@@ -79,7 +94,10 @@ export const finishSucceededTurn = async (
       type: 'data-run-usage',
       data: {
         runId: input.runId,
-        usage: input.usage,
+        usage,
+        ...(input.model ? { modelRef: input.model.ref, modelName: input.model.name } : {}),
+        // 收尾时刻：消息底部显示 `10:52` 用；历史由 `runs.finished_at` 重建
+        finishedAt: new Date().toISOString(),
         stepCount: input.stepCount,
         toolCallCount: input.toolCallCount,
         durationMs: input.durationMs,

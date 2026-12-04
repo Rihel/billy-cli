@@ -234,6 +234,21 @@ export const ChatMessage = memo(function ChatMessage({
   const isUser = message.role === 'user'
   const attachments = toAttachmentItems(message.files, message.id)
 
+  /**
+   * 答复的**收尾时刻**（`10:52`）：DSH 的回复底部有它，用来快速判断"这是刚发生的还是旧的"。
+   * 只给助手消息；拿不到就整段不渲染（不显示 `--:--`）。
+   */
+  const finishedAtText = useMemo(() => {
+    if (isUser || !message.finishedAt) return null
+    const time = Date.parse(message.finishedAt)
+    if (!Number.isFinite(time)) return null
+    return new Date(time).toLocaleTimeString('zh-CN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    })
+  }, [isUser, message.finishedAt])
+
   const ownedToolCalls = useMemo(() => {
     const owned = new Set<string>()
     for (const unit of message.units) {
@@ -301,7 +316,12 @@ export const ChatMessage = memo(function ChatMessage({
         <MessageActions className="-mt-1">
           <MessageCopyMenu message={message.source} />
         </MessageActions>
-        {!isUser && message.usage ? <MessageUsage usage={message.usage} /> : null}
+        {finishedAtText ? (
+          <span className="shrink-0 text-[11px] text-muted-foreground">{finishedAtText}</span>
+        ) : null}
+        {!isUser && message.usage ? (
+          <MessageUsage usage={message.usage} modelRef={message.modelRef} />
+        ) : null}
       </div>
     </Message>
   )

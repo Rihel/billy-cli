@@ -47,6 +47,8 @@ export interface LiveUsageOptions {
   baseSteps?: number
   /** 续跑：挂起前已经花掉的时长 */
   baseDurationMs?: number
+  /** 这一轮用的模型（`providerSlug/modelKey`）：实时块也带上，气泡中途就能显示"提供方 / 模型" */
+  modelRef?: string
 }
 
 interface StepReading {
@@ -115,6 +117,7 @@ export const createLiveUsage = (options: LiveUsageOptions) => {
       data: {
         runId: options.runId,
         usage,
+        ...(options.modelRef ? { modelRef: options.modelRef } : {}),
         stepCount: steps,
         durationMs: baseDurationMs + (Date.now() - options.startedAt),
       },

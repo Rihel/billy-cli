@@ -125,6 +125,10 @@ export interface ChatMessageState {
   files: ChatAttachmentInfo[]
   plan: MessagePlan | null
   usage: Record<string, unknown> | null
+  /** 这一轮收尾的时间（ISO）：消息底部显示 `10:52`，历史里由 `runs.finished_at` 重建 */
+  finishedAt: string | null
+  /** 这一轮用的模型（`providerSlug/modelKey`）：气泡里显示"提供方 / 模型" */
+  modelRef: string | null
   /** 事件 part 的归组结果（`toolCallId` → 事件；渲染工具卡时取） */
   eventsByCall: Map<string, ToolEventPart[]>
   /** 已经归约到 parts 的第几项（增量游标；流式时从最后一项重放） */
@@ -182,6 +186,8 @@ export const createMessageState = (message: UIMessage): ChatMessageState => ({
   files: [],
   plan: null,
   usage: null,
+  finishedAt: null,
+  modelRef: null,
   eventsByCall: new Map(),
   applied: 0,
   source: message,
@@ -403,7 +409,19 @@ const applyPart = (
     case 'data-run-usage':
     case 'data-step-usage': {
       const data = asRecord((part as { data?: unknown }).data)
-      return data ? { usage: data.usage ? asRecord(data.usage) : state.usage } : null
+      if (!data) return null
+      const usage = data.usage ? asRecord(data.usage) : state.usage
+      return {
+        usage,
+        // 收尾时间与模型：只在收尾块（`data-run-usage`）里有；实时步级块没有就保持原值
+        finishedAt: typeof data.finishedAt === 'string' ? data.finishedAt : state.finishedAt,
+        modelRef:
+          typeof data.modelRef === 'string'
+            ? data.modelRef
+            : typeof usage?.modelRef === 'string'
+              ? usage.modelRef
+              : state.modelRef,
+      }
     }
     case 'data-tool-call-suspended': {
       const data = (part as { data?: SuspendedPartData }).data
@@ -481,17 +499,25 @@ const reduceMessage = (
   let files = state.files
   let plan = state.plan
   let usage = state.usage
+  let finishedAt = state.finishedAt
+  let modelRef = state.modelRef
   let eventsByCall = state.eventsByCall
   let changed = false
 
   for (let index = Math.max(0, from); index < message.parts.length; index += 1) {
-    const patch = applyPart({ ...state, units, files, plan, usage, eventsByCall }, message, index)
+    const patch = applyPart(
+      { ...state, units, files, plan, usage, finishedAt, modelRef, eventsByCall },
+      message,
+      index,
+    )
     if (!patch) continue
     changed = true
     if (patch.units) units = patch.units
     if (patch.files) files = patch.files
     if (patch.plan !== undefined) plan = patch.plan
     if (patch.usage !== undefined) usage = patch.usage
+    if (patch.finishedAt !== undefined) finishedAt = patch.finishedAt
+    if (patch.modelRef !== undefined) modelRef = patch.modelRef
     if (patch.eventsByCall) eventsByCall = patch.eventsByCall
   }
 
@@ -508,6 +534,8 @@ const reduceMessage = (
     files,
     plan,
     usage,
+    finishedAt,
+    modelRef,
     eventsByCall,
     applied: message.parts.length,
   }
