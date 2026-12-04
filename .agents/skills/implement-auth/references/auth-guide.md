@@ -167,7 +167,7 @@ token 采用**双存储**，各有分工：
   同一个第三方身份可以同时绑一个前台用户和一个后台管理员，两侧互不影响。
 - **流程**：`GET /auth/third-party/:key/authorize` → 平台 → `GET /auth/third-party/:key/callback`
   （**前台 / 后台共用同一个回调地址**，身份类型从 state 取；多数平台只能登记一个回调 URL）
-  → main 签发本系统 JWT 与 Redis 会话 → 只回短时 ticket（Redis 60s，兑换幂等）→ 前端 `/auth/third-party/finish`
+  → main 签发本系统 JWT 与 Redis 会话 → 只回短时 ticket（Redis 60s，`GETDEL` 原子消费，前端请求去重）→ 前端 `/auth/third-party/finish`
   调 `POST /auth/third-party/exchange` 换 token 并写 cookie + localStorage。
 - **账号策略**：前台「已验证邮箱自动绑定，否则建号」；管理员**只允许绑定既有账号**，
   不自动建号、不按邮箱合并（1018），必须先密码登录后在个人中心绑定。

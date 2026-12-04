@@ -150,14 +150,15 @@ type ThirdPartyProfile = {
 回调成功不直接回 token，而是：
 
 1. 生成短时 `ticket`（随机），写 Redis `{ token, identityType }`，TTL 60 秒；
-   60 秒内重复兑换返回同一结果（幂等）——避免开发模式 StrictMode 双执行、或用户刷新
-   finish 页时把「第一次已经成功」变成「票据无效」；
+   兑换时用 Redis `GETDEL` **原子消费**，同一张票只能换一次；前端 finish 页对同一
+   ticket 的请求做去重（React 开发模式 StrictMode 会重复执行 effect），刷新收尾页会因
+   票据已消费而提示重新登录 —— 不保留可在 TTL 内重放的窗口；
 2. 302 到 `{WEB_URL}/auth/third-party/finish?ticket=<ticket>`（管理员回 `{ADMIN_URL}/auth/third-party/finish?ticket=...`）；
 3. 前端调用 `POST /auth/third-party/exchange { ticket }`（管理员为 `/admin/third-party/exchange`）；
 4. 服务端消费 ticket，返回 `{ token, user }` / `{ token, admin }`；
 5. 前端复用现有登录收尾：Server Action 写 httpOnly cookie，客户端写 localStorage，然后跳转。
 
-**为什么不直接把 token 放 URL**：token 会进入浏览器历史、Referer、日志；一次性 ticket 让 URL 中只有 60 秒有效且用过即废的随机值。
+**为什么不直接把 token 放 URL**：token 会进入浏览器历史、Referer、日志；短时 ticket 让 URL 中只有 60 秒有效、用过即废的随机值。
 
 ## 6. 平台适配器
 
@@ -191,9 +192,10 @@ interface ThirdPartyAdapter {
 1. 已存在 `(platform, subject)` 绑定 → 取绑定账号，校验 `status = enabled`，直接登录；
 2. 无绑定：
    - `email` 为空或 `emailVerified = false` → 前台进入**补邮箱流程**：回调签发一张
-     `needEmail` 票据（Redis 10 分钟），302 到 finish 页让用户自己填邮箱；
+     `needEmail` 票据（Redis 10 分钟，`GETDEL` 原子消费），302 到 finish 页让用户自己填邮箱；
      用户提交后，邮箱未注册则建号并登录，邮箱已注册则拒绝（`1020`，提示先去登录后绑定）
-     —— **不自动绑定已有账号**，否则填别人的邮箱就能接管账号；
+     —— **不自动绑定已有账号**，否则填别人的邮箱就能接管账号；若建号后身份绑定失败，
+     回滚刚建的用户，不留下没有登录方式的孤立账号；
    - `email` 已验证且命中现有 `users.email` → 自动绑定并登录；
    - 未命中 → 自动建号（`password = NULL`，`realName` / `avatar` 取平台快照），建立绑定并登录；
 3. 同一邮箱已有账号但已被禁用 → `2007 UserDisabled`。
@@ -272,7 +274,11 @@ interface ThirdPartyAdapter {
 | --- | --- |
 | CSRF / 授权码注入 | `state` 随机、一次性、Redis 存储、TTL 10 分钟；`openid-client` 校验 state |
 | 授权码拦截 | 支持 PKCE 的平台强制 S256；GitHub OAuth App 不支持，靠 state + 服务端换 token 兜底 |
-| token 泄露到 URL | 回调只回短时 ticket（60s，可重复兑换但仅限该票），token 不出服务端直到 exchange |
+| token 泄露到 URL | 回调只回短时 ticket（60s，`GETDEL` 原子消费，只能兑换一次），token 不出服务端直到 exchange |
+| 票据重放 | 服务端 `GETDEL` 原子消费；前端 finish 页对同一 ticket 请求去重；刷新收尾页需重新登录 |
+| 并发绑定 | 唯一索引冲突后重查并校验 `ownerId`：属于他人时明确报「已被绑定」，不把两边都当成功 |
+| 并发解绑 | 按 `identity_type + owner_id` 加 Redis 锁，把「至少保留一种登录方式」的校验与删除放在同一锁内 |
+| 日志泄露 | 请求日志对 `ticket` / `code` / `state` 做脱敏，不落一次性凭证 |
 | secret 泄露 | 信封加密入库；只写不读回；日志与异常消息不含 secret / 明文 token |
 | 账号枚举 | 密码登录、找回密码、第三方报错文案统一，不区分「账号是否存在」 |
 | 管理员特权提权 | 管理员第三方登录仅允许绑定既有账号，不自动建号、不按邮箱合并 |
@@ -339,7 +345,9 @@ interface ThirdPartyAdapter {
 - 适配器 profile 规范化（GitHub 邮箱筛选、Google `email_verified`、飞书 `open_id` / 空邮箱）；
 - 账号策略：已绑定登录、已验证邮箱自动绑定、未验证邮箱拒绝、管理员未绑定拒绝、禁用账号拒绝；
 - state / ticket 一次性消费与过期；
-- 绑定唯一性冲突（同一平台身份重复绑定）。
+- 绑定唯一性冲突（同一平台身份重复绑定）；
+- 并发边界（`apps/main/test/third-party-security.test.ts`）：身份冲突校验 `ownerId`、
+  登录 / 补邮箱票据原子消费、建号失败回滚、解绑锁拿不到时报忙。
 
 **人工验收（界面交回用户）**
 
