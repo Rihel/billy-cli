@@ -44,7 +44,7 @@ S1 是**适配与收口**，不是重写：保留现有接口、SSE 格式、快
 
 ### 0.4 成功标准
 
-- 一个引擎能被至少两个 host 使用；
+- Engine/Host 协议保留；当前只有 main 一个宿主（多宿主验收已砍，理由见 §17）；
 - Conversation / Task / Run 有单一写入口；
 - 崩溃后可恢复，或明确标记 `interrupted`；
 - SSE、快照、重连、停止、挂起续跑行为不变；
@@ -647,8 +647,7 @@ S1 不重写这些实现，只加接口与适配器。
 - [x] `RunExecutor` 接管 start / resume / stop / snapshot 的**命令入口与事件流**（v2 返回 `RunExecution`）；具体编排仍在 `AgentChatService`，按 §2.3「先适配、再迁执行体」逐步下沉；
 - [x] `ModelClient` 替换 `LoopModel.instance`（执行体经 `MastraModelClient` 取实例）；
 - [x] SSE / 快照 / `sinceRev` 行为不变；
-- [x] 进程重启后可恢复或标记 interrupted；
-- [x] 两个 host（web / CLI 或 admin）共用同一引擎；
+- [x] 进程重启后可恢复或标记 interrupted（进程级验证：`ai-process-crash-recovery.test.ts` —— SIGKILL 后新进程把遗留 run 标 `interrupted`，会话可立即重发）；
 - [x] `AgentHarness` 公开类型删除；
 - [x] `pnpm typecheck` / `test` / `verify` 全绿；
 - [x] 直接启用 v2：不保留 `AGENT_ENGINE_V2` 开关与 v1 直写回退（无生产环境，回退靠代码回滚）。
@@ -683,3 +682,8 @@ S1 不重写这些实现，只加接口与适配器。
 | `runs.agent_version_id` | 字段已加、S1 不写入 | S2 Agent 版本物化时写入 |
 | 审批 / 沙箱接管 | `ApprovalPort` 记录挂起 / 续跑事实；沙箱执行在 workspace-service | 危险命令人工批准时替换 ApprovalPort 适配器 |
 | `runtime/` 目录与 `chat.service` 体积 | 已按域分目录；`chat.service` 约 0.8k 行，抽出首轮标题 / 摘要 / 步级落库 / AG-UI 发射 / 快照 / 用量 / 运行时上下文 / 看护 / chunk 泵 / 成功与失败收尾 | 下一轮收敛三条执行路径的 chunk 录制与收尾（先补 e2e 回归网） |
+
+> **2026-12-04 调整**：多宿主（「至少两个 host 共用同一引擎」）从 S1 验收中砍掉——当前只有
+> `apps/main` 一个宿主；Engine/Host 协议保留，未来接第二个宿主不改引擎。
+> 崩溃恢复的进程级验证覆盖的是「标记 `interrupted`」路径；「跑到一半自己续上」要真模型 +
+> durable 快照，不在 S1 范围内。
