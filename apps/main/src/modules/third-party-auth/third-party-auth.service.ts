@@ -33,6 +33,7 @@ import {
   ThirdPartyEmailTakenError,
   ThirdPartyInvalidStateError,
   ThirdPartyLastLoginMethodError,
+  ThirdPartyOperationBusyError,
   ThirdPartyPlatformDisabledError,
   ThirdPartyPlatformNotFoundError,
   ThirdPartyProfileIncompleteError,
@@ -413,21 +414,22 @@ export class ThirdPartyAuthService {
     }
   }
 
-  /** 前端收尾：一次性票据换登录态 */
+  /**
+   * 前端收尾：一次性票据换登录态。
+   *
+   * 票据用 Redis `GETDEL` **原子消费**：同一张票只能被兑换一次。
+   * 前端 StrictMode 的重复 effect 由 finish 页的请求去重处理；
+   * 刷新收尾页会因票据已消费而提示重新登录，不保留可在 TTL 内重放的窗口。
+   */
   async exchange(input: {
     ticket: string
     identityType: ThirdPartyIdentityTypeValue
   }): Promise<ThirdPartyUserLoginResultModel | ThirdPartyAdminLoginResultModel> {
-    const key = ticketKey(input.ticket)
-    const stored = await this.redis.getJson<StoredThirdPartyTicket>(key)
+    const stored = await this.redis.getDelJson<StoredThirdPartyTicket>(ticketKey(input.ticket))
     if (!stored) {
       this.logger.warn('第三方登录：票据无效或已过期', { identityType: input.identityType })
       throw new ThirdPartyTicketInvalidError()
     }
-    // 不立即删除：票据在 TTL（60s）内**可重复兑换**，同一张票返回同一结果。
-    // 原因：React 开发模式 StrictMode 会把 effect 执行两次，第一次消费掉票、第二次就
-    // 变成「票据无效」；用户刷新 finish 页也会遇到同样问题。幂等兑换对安全性的影响
-    // 仅限于「已兑换的票在剩余 TTL 内仍可用」，与未兑换时原本的 60s 窗口一致。
     if (stored.identityType !== input.identityType) {
       this.logger.warn('第三方登录：票据身份类型不匹配', {
         ticketType: stored.identityType,
@@ -459,19 +461,33 @@ export class ThirdPartyAuthService {
     ticket: string
     email: string
   }): Promise<ThirdPartyUserLoginResultModel> {
-    const key = emailTicketKey(input.ticket)
-    const stored = await this.redis.getJson<StoredThirdPartyEmailTicket>(key)
+    // 原子消费：两个并发请求只有一个能拿到票据，另一个按「票据无效」处理
+    const stored = await this.redis.getDelJson<StoredThirdPartyEmailTicket>(
+      emailTicketKey(input.ticket),
+    )
     if (!stored) {
       this.logger.warn('第三方登录：补邮箱票据无效或已过期')
       throw new ThirdPartyTicketInvalidError()
     }
-    await this.redis.del(key)
 
     const email = input.email.trim()
     const existing = await this.users.findByEmail(email)
     if (existing) {
       this.logger.warn('第三方登录：补充的邮箱已被注册，拒绝自动绑定', { email })
       throw new ThirdPartyEmailTakenError(email)
+    }
+
+    // 该第三方身份已被绑定（并发 / 重复提交）时不再建号，避免建出孤立账号
+    const existingIdentity = await this.identities.findBySubject(
+      stored.platformId,
+      'user',
+      stored.subject,
+    )
+    if (existingIdentity) {
+      this.logger.warn('第三方登录：补邮箱时该平台身份已被绑定', {
+        key: stored.platformKey,
+      })
+      throw new ThirdPartyAlreadyBoundError(stored.platformKey)
     }
 
     const user = await this.users.create({
@@ -481,14 +497,25 @@ export class ThirdPartyAuthService {
       avatar: stored.avatar,
       status: UserStatus.Enabled,
     })
-    await this.createIdentity({ id: stored.platformId, key: stored.platformKey }, 'user', user.id, {
-      subject: stored.subject,
-      email,
-      // 用户自填的邮箱没有经过验证，快照里如实记 false
-      emailVerified: false,
-      name: stored.name,
-      avatar: stored.avatar,
-    })
+    try {
+      await this.createIdentity(
+        { id: stored.platformId, key: stored.platformKey },
+        'user',
+        user.id,
+        {
+          subject: stored.subject,
+          email,
+          // 用户自填的邮箱没有经过验证，快照里如实记 false
+          emailVerified: false,
+          name: stored.name,
+          avatar: stored.avatar,
+        },
+      )
+    } catch (error) {
+      // 身份绑定失败：回滚刚建的用户，避免留下没有任何登录方式的孤立账号
+      await this.users.remove(user.id).catch(() => undefined)
+      throw error
+    }
     const result = await this.authService.issueSession(user.id)
     this.logger.log('第三方登录：补充邮箱后建号并登录成功', {
       key: stored.platformKey,
@@ -525,26 +552,44 @@ export class ThirdPartyAuthService {
     ownerId: string,
     key: string,
   ): Promise<SuccessResultModel> {
-    const platform = await this.platforms.findByKey(key)
-    if (!platform) throw new ThirdPartyPlatformNotFoundError(key)
-    const identity = await this.identities.findByOwner(platform.id, identityType, ownerId)
-    if (!identity) {
-      this.logger.log('第三方登录：未找到绑定，跳过解绑', { key, identityType, ownerId })
-      return { success: true }
-    }
+    // 同一账号的解绑串行化：并发两次解绑可能各自看到对方的绑定仍存在，
+    // 都通过「至少保留一种登录方式」检查后把绑定删光（issue #4）。
+    const lockKey = `third-party:unbind:${identityType}:${ownerId}`
+    const lockToken = await this.acquireUnbindLock(lockKey)
+    try {
+      const platform = await this.platforms.findByKey(key)
+      if (!platform) throw new ThirdPartyPlatformNotFoundError(key)
+      const identity = await this.identities.findByOwner(platform.id, identityType, ownerId)
+      if (!identity) {
+        this.logger.log('第三方登录：未找到绑定，跳过解绑', { key, identityType, ownerId })
+        return { success: true }
+      }
 
-    const remaining = (await this.identities.listByOwner(identityType, ownerId)).filter(
-      (row) => row.id !== identity.id,
-    )
-    await this.assertLoginMethodRemains(identityType, ownerId, remaining.length)
-    await this.identities.remove(identity.id)
-    this.logger.log('第三方登录：解绑成功', {
-      key,
-      identityType,
-      ownerId,
-      remainingBindings: remaining.length,
-    })
-    return { success: true }
+      const remaining = (await this.identities.listByOwner(identityType, ownerId)).filter(
+        (row) => row.id !== identity.id,
+      )
+      await this.assertLoginMethodRemains(identityType, ownerId, remaining.length)
+      await this.identities.remove(identity.id)
+      this.logger.log('第三方登录：解绑成功', {
+        key,
+        identityType,
+        ownerId,
+        remainingBindings: remaining.length,
+      })
+      return { success: true }
+    } finally {
+      await this.redis.releaseLock(lockKey, lockToken)
+    }
+  }
+
+  /** 解绑锁：短暂重试后仍拿不到就报「操作处理中」，不无限等待 */
+  private async acquireUnbindLock(lockKey: string): Promise<string> {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const token = await this.redis.acquireLock(lockKey, 10)
+      if (token) return token
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    throw new ThirdPartyOperationBusyError()
   }
 
   /* ==================== 内部 ==================== */
@@ -769,9 +814,19 @@ export class ThirdPartyAuthService {
         avatar: profile.avatar,
       })
     } catch (error) {
-      // 并发回调可能同时走到建绑定：唯一索引冲突时重查，已有记录即视为成功
+      // 唯一索引冲突：重查并**校验归属**。只有记录确实属于当前 owner 才按幂等成功；
+      // 属于别人时必须明确报「已被绑定」，不能把两边的绑定流程都当成功（issue #4）。
       const again = await this.identities.findBySubject(platform.id, identityType, profile.subject)
       if (!again) throw error
+      if (again.ownerId !== ownerId) {
+        this.logger.warn('第三方登录：该平台身份已被其他账号绑定', {
+          key: platform.key,
+          identityType,
+          ownerId,
+          boundOwnerId: again.ownerId,
+        })
+        throw new ThirdPartyAlreadyBoundError(platform.key)
+      }
     }
   }
 

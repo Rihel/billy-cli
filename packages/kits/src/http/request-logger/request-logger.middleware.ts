@@ -5,6 +5,13 @@ import { requestContext } from '../request-context/index.js'
 import { isOpsProbePath } from '../ops-probe.js'
 
 /**
+ * 请求日志脱敏：第三方登录的一次性凭证（ticket）与 OAuth 授权码 / state
+ * 只应出现在跳转 URL 里，不能落日志、埋点或 Referer 排障样本。
+ */
+const SENSITIVE_QUERY = /([?&](?:ticket|code|state)=)[^&]*/gi
+const sanitizeUrl = (url: string): string => url.replace(SENSITIVE_QUERY, '$1***')
+
+/**
  * 全局请求日志中间件（由 `RequestLoggerModule` 自注册）——替代原先 pino-http 的自动记录。
  *
  * 为什么自己写：去掉 nestjs-pino 后没有现成的请求日志，而请求日志要带**登录身份**，
@@ -51,7 +58,7 @@ export class RequestLoggerMiddleware implements NestMiddleware {
 
       const durationMs = Math.round(performance.now() - startedAt)
       const status = response.statusCode
-      const url = request.originalUrl ?? request.url
+      const url = sanitizeUrl(request.originalUrl ?? request.url)
       const data = {
         method: request.method,
         url,

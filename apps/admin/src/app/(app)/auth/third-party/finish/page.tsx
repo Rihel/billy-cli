@@ -7,6 +7,9 @@ import { exchangeThirdPartyAction } from '@/actions/auth.actions'
 import { saveToken } from '@/lib/server-client'
 import { Pages } from '@/lib/constants'
 
+/** 同一 ticket 的兑换请求只发一次（StrictMode 双执行 + 服务端原子消费） */
+const exchangeRequests = new Map<string, ReturnType<typeof exchangeThirdPartyAction>>()
+
 /**
  * 后台第三方登录收尾页。
  *
@@ -41,7 +44,13 @@ function FinishInner() {
     let cancelled = false
     void (async () => {
       try {
-        const result = await exchangeThirdPartyAction({ ticket })
+        let request = exchangeRequests.get(ticket)
+        if (!request) {
+          request = exchangeThirdPartyAction({ ticket })
+          exchangeRequests.set(ticket, request)
+        }
+        const result = await request
+        exchangeRequests.delete(ticket)
         if (cancelled) return
         if (!result.ok) {
           setError(result.error)
@@ -50,6 +59,7 @@ function FinishInner() {
         await saveToken(result.data)
         router.replace(next)
       } catch {
+        exchangeRequests.delete(ticket)
         if (!cancelled) setError('登录失败，请稍后重试')
       }
     })()

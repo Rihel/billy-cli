@@ -96,3 +96,11 @@ export class ThirdPartyLastLoginMethodError extends AppError {
     super('至少保留一种登录方式（密码或第三方绑定）')
   }
 }
+
+/** 同一账号的解绑操作正在处理中（1022） */
+export class ThirdPartyOperationBusyError extends AppError {
+  readonly code = AppErrorCodes.ThirdPartyOperationBusy
+  constructor() {
+    super('操作处理中，请稍后重试')
+  }
+}

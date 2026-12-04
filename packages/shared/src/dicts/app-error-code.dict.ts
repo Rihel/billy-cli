@@ -111,6 +111,11 @@ export const AppErrorCodes = createDict({
     value: 1021,
     http: 400,
   },
+  ThirdPartyOperationBusy: {
+    label: '操作处理中，请稍后重试',
+    value: 1022,
+    http: 409,
+  },
   UserNotFound: {
     label: '用户不存在',
     value: 2001,

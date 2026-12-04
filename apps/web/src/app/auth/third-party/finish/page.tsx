@@ -9,6 +9,15 @@ import { Pages } from '@/lib/constants'
 import { resolveNextPath } from '@/lib/redirect'
 
 /**
+ * 同一 ticket 的兑换请求只发一次。
+ *
+ * React 开发模式 StrictMode 会把 effect 执行两次；票据现在是服务端原子消费，
+ * 重复请求会让第二次拿到「票据无效」。模块级 Promise 去重保证只打一次接口，
+ * 同时不恢复服务端的重放窗口。
+ */
+const exchangeRequests = new Map<string, ReturnType<typeof exchangeThirdPartyAction>>()
+
+/**
  * 第三方登录收尾页。
  *
  * 回调在 main 完成，浏览器被 302 到这里，三种情况：
@@ -47,7 +56,13 @@ function FinishInner() {
     let cancelled = false
     void (async () => {
       try {
-        const result = await exchangeThirdPartyAction({ ticket })
+        let request = exchangeRequests.get(ticket)
+        if (!request) {
+          request = exchangeThirdPartyAction({ ticket })
+          exchangeRequests.set(ticket, request)
+        }
+        const result = await request
+        exchangeRequests.delete(ticket)
         if (cancelled) return
         if (!result.ok) {
           setError(result.error)
@@ -56,6 +71,7 @@ function FinishInner() {
         await saveToken(result.data.token)
         router.replace(next)
       } catch {
+        exchangeRequests.delete(ticket)
         if (!cancelled) setError('登录失败，请稍后重试')
       }
     })()

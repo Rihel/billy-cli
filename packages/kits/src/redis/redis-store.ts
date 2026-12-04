@@ -231,6 +231,19 @@ export class RedisStore implements OnApplicationBootstrap, OnApplicationShutdown
     })
   }
 
+  /**
+   * 原子读取并删除（Redis `GETDEL`）：一次性票据的消费入口。
+   *
+   * 不能用 `getJson` + `del` 两步：两者之间另一个请求可能读到同一张票，
+   * 造成重复兑换 / 重复建号（issue #4）。
+   */
+  getDelJson<T>(key: string): Promise<T | null> {
+    return this.fromPromise(async () => {
+      const value = await this.raw.getdel(key)
+      return value === null ? null : (JSON.parse(value) as T)
+    })
+  }
+
   setJson<T>(key: string, value: T, ttlSeconds?: number): Promise<void> {
     return this.fromPromise(async () => {
       if (ttlSeconds === undefined) await this.raw.set(key, JSON.stringify(value))
