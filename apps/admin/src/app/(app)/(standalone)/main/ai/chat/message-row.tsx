@@ -1,6 +1,7 @@
 'use client'
 
 import { memo, useMemo } from 'react'
+import { DatabaseIcon } from 'lucide-react'
 import { PromptAttachments, cn } from '@repo/ui'
 import type { PromptAttachmentItem } from '@repo/ui'
 import {
@@ -25,6 +26,7 @@ import { SubAgentCard } from './sub-agent-card'
 import { SubAgentCompletedCard } from './sub-agent-completed-card'
 import { mergeSubAgent } from './sub-agent-live'
 import { UserMessageText } from './user-message-text'
+import { cacheHitPercentText, exactNumberText, tokenText, totalTokensOf } from './format'
 import type { ChatMessageState, ChatUnit } from './chat-session'
 import { useLiveSubAgent } from './chat-session'
 import { useElapsedSeconds } from './use-elapsed'
@@ -232,6 +234,28 @@ export const ChatMessage = memo(function ChatMessage({
 }: ChatMessageProps) {
   const isUser = message.role === 'user'
   const attachments = toAttachmentItems(message.files, message.id)
+
+  /**
+   * 本轮消耗（只给助手消息）：`35K tok`，悬停看精确值与缓存命中。
+   *
+   * 取**消息自己**的用量块，不是会话累计 —— 这条回复花了多少，就该显示在它下面。
+   * provider 没上报 token 时整块不渲染（不显示 `0 tok` / `— tok`）。
+   */
+  const turnUsage = useMemo(() => {
+    if (isUser) return null
+    const total = totalTokensOf(message.usage)
+    if (total === null) return null
+    return {
+      value: `${tokenText(total)} tok`,
+      exact: `${exactNumberText(total) ?? String(total)} tok`,
+    }
+  }, [isUser, message.usage])
+
+  const turnUsageTitle = useMemo(() => {
+    if (!turnUsage) return undefined
+    const hit = cacheHitPercentText(message.usage)
+    return hit ? `本轮 ${turnUsage.exact} · 缓存命中 ${hit}` : `本轮 ${turnUsage.exact}`
+  }, [message.usage, turnUsage])
   const ownedToolCalls = useMemo(() => {
     const owned = new Set<string>()
     for (const unit of message.units) {
@@ -274,16 +298,36 @@ export const ChatMessage = memo(function ChatMessage({
           <span className="text-xs text-muted-foreground">（空消息）</span>
         ) : null}
       </MessageContent>
-      <MessageActions
-        className={cn(
-          // 触屏没有 hover：复制入口在手机上必须常显，否则永远点不到；
-          // lg 起恢复「悬停淡入」（配合 focus-within 保留键盘可达），桌面观感不变。
-          '-mt-1 w-full opacity-100 transition-opacity focus-within:opacity-100 lg:opacity-0 lg:group-hover:opacity-100',
-          isUser && 'justify-end',
-        )}
-      >
-        <MessageCopyMenu message={message.source} />
-      </MessageActions>
+      {/*
+        **本轮消耗**放在这条回复自己的底部（参考 DSH，2026-12-04 用户口径）：
+        回答"这一轮花了多少"必须先看到是哪一轮 —— 输入区那行只能表达"整个会话累计"。
+        数据来自消息上的用量块（`data-step-usage` 每步更新、收尾 `data-run-usage` 覆盖），
+        刷新后由 `history.ts` 从 runs 重建，不会丢。
+
+        **常显**，不跟动作图标一起悬停淡入：用量是读的信息，不是操作；而且它必须能被"扫"
+        （对比哪一轮贵），悬停才出现等于没有。
+      */}
+      <div className="flex w-full items-center gap-2">
+        <MessageActions
+          className={cn(
+            // 触屏没有 hover：复制入口在手机上必须常显，否则永远点不到；
+            // lg 起恢复「悬停淡入」（配合 focus-within 保留键盘可达），桌面观感不变。
+            '-mt-1 transition-opacity focus-within:opacity-100 lg:opacity-0 lg:group-hover:opacity-100',
+            isUser && 'justify-end',
+          )}
+        >
+          <MessageCopyMenu message={message.source} />
+        </MessageActions>
+        {turnUsage ? (
+          <span
+            className="ml-auto flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground"
+            title={turnUsageTitle}
+          >
+            <DatabaseIcon className="size-3" aria-hidden />
+            <span className="tabular-nums">{turnUsage.value}</span>
+          </span>
+        ) : null}
+      </div>
     </Message>
   )
 })
