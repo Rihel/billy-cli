@@ -1187,6 +1187,23 @@ export function ChatConversation({ conversationId }: { conversationId: string })
       .join(' · ')
   })()
 
+  /**
+   * **上下文占用**：本轮输入 token ÷ 当前模型窗口（DSH 统计行那个百分比）。
+   *
+   * 三条口径：
+   * - 分子用**本轮**的 `inputTokens`（含缓存命中），这是真正塞进窗口的量；
+   * - 分母用当前模型的 `contextWindow`，模型没声明窗口就不显示（不拿猜测值凑）；
+   * - 超过 100% 时按 100% 显示，并在 title 里如实写"已超窗口"——截断是真实会发生的事，
+   *   藏起来只会让人以为还有余量。
+   */
+  const contextUsage = (() => {
+    const window = availableModels.current?.contextWindow ?? null
+    const used = typeof currentUsage?.inputTokens === 'number' ? currentUsage.inputTokens : null
+    if (!window || used === null || window <= 0) return null
+    const percent = Math.min(Math.round((used / window) * 100), 100)
+    return { percent, used, window, over: used > window }
+  })()
+
   const composer = (
     <PromptInputProvider
       key={editingQueue ? `queue-${editingQueue.id}` : 'composer'}
@@ -1457,6 +1474,22 @@ export function ChatConversation({ conversationId }: { conversationId: string })
           <GaugeIcon className="size-3.5 shrink-0" aria-hidden />
           <span className="truncate">{turnMetaText}</span>
         </span>
+        {contextUsage ? (
+          <span
+            className="flex min-w-0 items-center gap-1"
+            title={`本轮输入 ${contextUsage.used.toLocaleString()} / 窗口 ${contextUsage.window.toLocaleString()}${contextUsage.over ? '（已超窗口，会被裁剪）' : ''}`}
+          >
+            <span
+              aria-hidden
+              className={
+                contextUsage.percent >= 90
+                  ? 'grid size-3.5 place-items-center rounded-full border-2 border-destructive'
+                  : 'grid size-3.5 place-items-center rounded-full border-2 border-border'
+              }
+            />
+            上下文 {contextUsage.percent}%
+          </span>
+        ) : null}
         <UsageLine usage={usage} current={currentUsage} />
         {runId ? (
           <span className="hidden font-mono text-[11px] text-muted-foreground/70 xl:inline">
