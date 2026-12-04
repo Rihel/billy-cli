@@ -1,7 +1,6 @@
 'use client'
 
 import { memo, useMemo } from 'react'
-import { DatabaseIcon } from 'lucide-react'
 import { PromptAttachments, cn } from '@repo/ui'
 import type { PromptAttachmentItem } from '@repo/ui'
 import {
@@ -26,7 +25,7 @@ import { SubAgentCard } from './sub-agent-card'
 import { SubAgentCompletedCard } from './sub-agent-completed-card'
 import { mergeSubAgent } from './sub-agent-live'
 import { UserMessageText } from './user-message-text'
-import { cacheHitPercentText, exactNumberText, tokenText, totalTokensOf } from './format'
+import { MessageUsage } from './message-usage'
 import type { ChatMessageState, ChatUnit } from './chat-session'
 import { useLiveSubAgent } from './chat-session'
 import { useElapsedSeconds } from './use-elapsed'
@@ -235,27 +234,6 @@ export const ChatMessage = memo(function ChatMessage({
   const isUser = message.role === 'user'
   const attachments = toAttachmentItems(message.files, message.id)
 
-  /**
-   * 本轮消耗（只给助手消息）：`35K tok`，悬停看精确值与缓存命中。
-   *
-   * 取**消息自己**的用量块，不是会话累计 —— 这条回复花了多少，就该显示在它下面。
-   * provider 没上报 token 时整块不渲染（不显示 `0 tok` / `— tok`）。
-   */
-  const turnUsage = useMemo(() => {
-    if (isUser) return null
-    const total = totalTokensOf(message.usage)
-    if (total === null) return null
-    return {
-      value: `${tokenText(total)} tok`,
-      exact: `${exactNumberText(total) ?? String(total)} tok`,
-    }
-  }, [isUser, message.usage])
-
-  const turnUsageTitle = useMemo(() => {
-    if (!turnUsage) return undefined
-    const hit = cacheHitPercentText(message.usage)
-    return hit ? `本轮 ${turnUsage.exact} · 缓存命中 ${hit}` : `本轮 ${turnUsage.exact}`
-  }, [message.usage, turnUsage])
   const ownedToolCalls = useMemo(() => {
     const owned = new Set<string>()
     for (const unit of message.units) {
@@ -318,14 +296,10 @@ export const ChatMessage = memo(function ChatMessage({
         >
           <MessageCopyMenu message={message.source} />
         </MessageActions>
-        {turnUsage ? (
-          <span
-            className="ml-auto flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground"
-            title={turnUsageTitle}
-          >
-            <DatabaseIcon className="size-3" aria-hidden />
-            <span className="tabular-nums">{turnUsage.value}</span>
-          </span>
+        {!isUser && message.usage ? (
+          <div className="ml-auto">
+            <MessageUsage usage={message.usage} />
+          </div>
         ) : null}
       </div>
     </Message>

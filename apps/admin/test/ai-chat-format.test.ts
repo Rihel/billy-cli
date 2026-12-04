@@ -209,13 +209,19 @@ describe('usageSummarySegments（分段渲染：数字要做滚动动画）', ()
 })
 
 describe('usageBreakdownRows（点击气泡的四行明细）', () => {
-  it('缓存命中 → 未缓存输入 → 缓存读取 → 输出；值走紧凑写法，精确值放 exact', () => {
-    expect(usageBreakdownRows(USAGE)).toEqual([
+  it('缓存命中 → 未缓存输入 → 缓存读取 → 缓存写入 → 输出；值走紧凑写法，精确值放 exact', () => {
+    expect(usageBreakdownRows({ ...USAGE, cacheWriteTokens: 512 })).toEqual([
       { key: 'cache-hit', label: '缓存命中', value: '63%', exact: '63%' },
       { key: 'uncached-input', label: '未缓存输入', value: '1.6k tok', exact: '1,648 tok' },
       { key: 'cache-read', label: '缓存读取', value: '2.8k tok', exact: '2,816 tok' },
+      { key: 'cache-write', label: '缓存写入', value: '512 tok', exact: '512 tok' },
       { key: 'output', label: '输出', value: '218 tok', exact: '218 tok' },
     ])
+  })
+
+  it('没上报缓存写入 → 那一行不出现（不编造 0）', () => {
+    const { cacheWriteTokens: _drop, ...noWrite } = { ...USAGE, cacheWriteTokens: 512 }
+    expect(usageBreakdownRows(noWrite).some((row) => row.key === 'cache-write')).toBe(false)
   })
 
   it('没上报命中 → 两行整段不出现（不编造 0）', () => {

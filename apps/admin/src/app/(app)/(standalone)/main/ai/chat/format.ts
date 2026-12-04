@@ -231,6 +231,14 @@ export const usageBreakdownRows = (usage: Record<string, unknown> | null): Usage
       value: `${tokenText(cacheRead)} tok`,
       exact: `${exactNumberText(cacheRead)} tok`,
     })
+  // 缓存写入：只有真正上报了才出现（0 也保留 —— "写了但为 0"与"没这个字段"意义不同）
+  if (typeof usage.cacheWriteTokens === 'number')
+    rows.push({
+      key: 'cache-write',
+      label: '缓存写入',
+      value: `${tokenText(usage.cacheWriteTokens)} tok`,
+      exact: `${exactNumberText(usage.cacheWriteTokens)} tok`,
+    })
   const output = usage.outputTokens
   if (exactNumberText(output) !== null)
     rows.push({
