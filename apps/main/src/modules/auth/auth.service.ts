@@ -76,7 +76,8 @@ export class AuthService {
   async login(input: LoginDto): Promise<AuthResultModel> {
     const record = await this.userRepository.findByEmail(input.email)
     if (!record) throw new EmailNotFoundError(input.email)
-    if (!(await this.passwordHasher.verify(input.password, record.password))) {
+    // 第三方账号没有密码：与密码错误同一文案，不暴露「该账号是第三方账号」
+    if (!record.password || !(await this.passwordHasher.verify(input.password, record.password))) {
       throw new InvalidCredentialsError()
     }
     if (record.status !== UserStatus.Enabled) {
@@ -86,6 +87,22 @@ export class AuthService {
     const token = await this.tokenSigner.sign({ sub: user.id })
     await this.sessionStore.create(token, { sub: user.id, type: 'user' }, currentSessionMeta())
     this.logger.log('auth.login', { id: user.id })
+    return { token, user }
+  }
+
+  /**
+   * 登录态签发（第三方登录复用）：与密码登录走同一套 JWT + Redis 会话。
+   *
+   * 账号存在性 / 禁用状态在这里再校验一次：第三方绑定可能指向已被禁用或删除的账号。
+   */
+  async issueSession(userId: string): Promise<AuthResultModel> {
+    const record = await this.userRepository.findById(userId)
+    if (!record) throw new UserNotFoundError(userId)
+    if (record.status !== UserStatus.Enabled) throw new UserDisabledError(record.email)
+    const user = toUser(record)
+    const token = await this.tokenSigner.sign({ sub: user.id })
+    await this.sessionStore.create(token, { sub: user.id, type: 'user' }, currentSessionMeta())
+    this.logger.log('auth.issueSession', { id: user.id })
     return { token, user }
   }
 
@@ -187,15 +204,22 @@ export class AuthService {
     const { userId, oldPassword, newPassword } = input
     const user = await this.userRepository.findById(userId)
     if (!user) throw new UserNotFoundError(userId)
-    if (!(await this.passwordHasher.verify(oldPassword, user.password))) {
-      throw new InvalidOldPasswordError()
+
+    if (user.password) {
+      if (!oldPassword || !(await this.passwordHasher.verify(oldPassword, user.password))) {
+        throw new InvalidOldPasswordError()
+      }
+      if (await this.passwordHasher.verify(newPassword, user.password)) {
+        throw new PasswordUnchangedError()
+      }
+      this.logger.log('auth.changePassword', { id: userId })
+    } else {
+      // 第三方建号的账号没有密码：当前会话已通过第三方登录验证身份，允许直接设置
+      this.logger.log('auth.setPassword', { id: userId })
     }
-    if (await this.passwordHasher.verify(newPassword, user.password)) {
-      throw new PasswordUnchangedError()
-    }
+
     const hashed = await this.passwordHasher.hash(newPassword)
     await this.userRepository.update(userId, { password: hashed })
-    this.logger.log('auth.changePassword', { id: userId })
     return { success: true }
   }
 

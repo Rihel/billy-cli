@@ -99,6 +99,7 @@ import { AddToolEffectAttempts1795338900853 } from './1795338900853-AddToolEffec
 import { AddConversationWorkdir1795449370103 } from './1795449370103-AddConversationWorkdir.js'
 import { AddRunTaskId1795450000000 } from './1795450000000-AddRunTaskId.js'
 import { AddRunAgentVersionId1795450000001 } from './1795450000001-AddRunAgentVersionId.js'
+import { AddThirdPartyAuth1795500000000 } from './1795500000000-AddThirdPartyAuth.js'
 
 /** 迁移按时间戳升序；TypeORM 会再排序，但这里保持可读 */
 export const DB_MIGRATIONS = [
@@ -156,4 +157,5 @@ export const DB_MIGRATIONS = [
   AddConversationWorkdir1795449370103,
   AddRunTaskId1795450000000,
   AddRunAgentVersionId1795450000001,
+  AddThirdPartyAuth1795500000000,
 ]

@@ -39,6 +39,7 @@
     "ioredis": "^5.11.1",
     "js-yaml": "^5.5.0",
     "mysql2": "^3.24.6",
+    "openid-client": "^6.9.1",
     "parse-github-url": "^1.0.4",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",

@@ -18,6 +18,7 @@ export const toUser = (record: UserEntity): UserModel => {
   return {
     ...user,
     status: status as UserModel['status'],
+    hasPassword: record.password !== null,
   }
 }
 

@@ -178,6 +178,18 @@ import {
   WorkspaceFileContentModel,
   WorkspaceFileDownloadDto,
   WorkspaceFileBlobModel,
+  ThirdPartyLoginPlatformListModel,
+  ThirdPartyExchangeDto,
+  ThirdPartyCompleteEmailDto,
+  ThirdPartyCompleteEmailResultModel,
+  ThirdPartyUserLoginResultModel,
+  ThirdPartyAdminLoginResultModel,
+  ThirdPartyBindAuthorizeDto,
+  ThirdPartyBindAuthorizeResultModel,
+  ThirdPartyBindListModel,
+  ThirdPartyUnbindDto,
+  ThirdPartyPlatformModel,
+  ThirdPartyPlatformUpdateDto,
 } from '@repo/shared'
 import { HttpClient, HttpStreamClient, type HttpClientOptions } from '@repo/http-client'
 import type { BearerTokenCredentials, CredentialsManager } from '@repo/http-client'
@@ -286,6 +298,43 @@ export class ServerClient extends HttpClient<BearerTokenCredentials> {
     /** 需要 token */
     changePassword: (data: ChangePasswordDto) =>
       this.post<SuccessResultModel>('/auth/change-password', data),
+
+    /**
+     * 第三方授权登录（前台用户）。
+     *
+     * 授权跳转与回调是浏览器 302（不经 SDK）；这里只收口登录页平台清单、
+     * 一次性票据换登录态，以及已登录后的绑定 / 解绑。
+     */
+    thirdParty: {
+      /** 无需 token：登录页可见平台（只含 key / name） */
+      platforms: () =>
+        this.post<ThirdPartyLoginPlatformListModel>('/auth/third-party/platforms', undefined, {
+          skipAuth: true,
+        }),
+
+      /** 无需 token：一次性票据换登录态 */
+      exchange: (data: ThirdPartyExchangeDto) =>
+        this.post<ThirdPartyUserLoginResultModel>('/auth/third-party/exchange', data, {
+          skipAuth: true,
+        }),
+
+      /** 无需 token：第三方账号没有邮箱时，补邮箱后完成建号 */
+      completeEmail: (data: ThirdPartyCompleteEmailDto) =>
+        this.post<ThirdPartyCompleteEmailResultModel>('/auth/third-party/complete-email', data, {
+          skipAuth: true,
+        }),
+
+      /** 需要 token：发起绑定，返回带 `intent=bind` 的授权地址 */
+      bindAuthorize: (data: ThirdPartyBindAuthorizeDto) =>
+        this.post<ThirdPartyBindAuthorizeResultModel>('/auth/third-party/bind/authorize', data),
+
+      /** 需要 token：当前用户已绑定的平台 */
+      bindList: () => this.post<ThirdPartyBindListModel>('/auth/third-party/bind/list', undefined),
+
+      /** 需要 token：解绑（幂等） */
+      bindRemove: (data: ThirdPartyUnbindDto) =>
+        this.post<SuccessResultModel>('/auth/third-party/bind/remove', data),
+    },
   }
 
   /* ========== 后台管理员 ========== */
@@ -332,6 +381,41 @@ export class ServerClient extends HttpClient<BearerTokenCredentials> {
     /** 需要管理员 token：重置管理员密码 */
     resetPassword: (data: ResetAdminPasswordDto) =>
       this.post<SuccessResultModel>('/admin/reset-password', data),
+
+    /**
+     * 第三方授权登录（后台管理员）。
+     *
+     * 管理员**不自动建号**：未绑定的账号会被后端 1018 拒绝，
+     * 必须先密码登录后在个人中心绑定。
+     */
+    thirdParty: {
+      platforms: () =>
+        this.post<ThirdPartyLoginPlatformListModel>('/admin/third-party/platforms', undefined, {
+          skipAuth: true,
+        }),
+
+      exchange: (data: ThirdPartyExchangeDto) =>
+        this.post<ThirdPartyAdminLoginResultModel>('/admin/third-party/exchange', data, {
+          skipAuth: true,
+        }),
+
+      bindAuthorize: (data: ThirdPartyBindAuthorizeDto) =>
+        this.post<ThirdPartyBindAuthorizeResultModel>('/third-party/admin/bind/authorize', data),
+
+      bindList: () => this.post<ThirdPartyBindListModel>('/third-party/admin/bind/list', undefined),
+
+      bindRemove: (data: ThirdPartyUnbindDto) =>
+        this.post<SuccessResultModel>('/third-party/admin/bind/remove', data),
+    },
+  }
+
+  /** 三方平台配置（后台超管） */
+  thirdPartyPlatform = {
+    list: () => this.post<ThirdPartyPlatformModel[]>('/third-party/platform/list'),
+
+    /** 省略字段 = 不改；`clientSecret` 空串 = 清空 */
+    update: (data: ThirdPartyPlatformUpdateDto) =>
+      this.post<ThirdPartyPlatformModel>('/third-party/platform/update', data),
   }
 
   /* ========== 用户 ========== */

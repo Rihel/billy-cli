@@ -40,6 +40,20 @@ export const serverAppConfigSchema = z.object({
        * （见 `apps/web/package.json` 的 dev / start 脚本）。
        */
       appUrl: z.string().default('http://localhost:9840'),
+      /**
+       * 后台站点地址（admin），用于第三方登录回调后把浏览器送回 admin 的收尾页。
+       *
+       * 与 `appUrl` 分开：生产通常不同域，回调落点必须各自可访问。
+       */
+      adminUrl: z.string().default('http://localhost:9845'),
+      /**
+       * main 对外可访问地址，用于拼第三方平台的回调地址：
+       * `{base}/auth/third-party/{key}/callback` 与 `/admin/third-party/...`。
+       *
+       * 本地默认 `http://localhost:9989`；生产填公网 API 域名（需与第三方平台登记的
+       * 回调地址逐字一致）。
+       */
+      thirdPartyRedirectBaseUrl: z.string().default('http://localhost:9989'),
       /** 限流豁免白名单（精确 IP / IPv4 CIDR） */
       rateLimitWhitelist: z.array(z.string()).default([]),
       /** 是否信任代理转发头（x-forwarded-for） */
@@ -236,6 +250,8 @@ export const mapServerEnv = (env: NodeJS.ProcessEnv): Record<string, unknown> =>
     authEnabled: env.AUTH_ENABLED === undefined ? undefined : env.AUTH_ENABLED !== 'false',
     resetPasswordTokenTtlMinutes: optional(env.RESET_PASSWORD_TOKEN_TTL_MINUTES),
     appUrl: optional(env.WEB_URL),
+    adminUrl: optional(env.ADMIN_URL),
+    thirdPartyRedirectBaseUrl: optional(env.THIRD_PARTY_REDIRECT_BASE_URL),
     rateLimitWhitelist: parseList(env.RATE_LIMIT_WHITELIST),
     rateLimitTrustProxy: parseBoolean(env.RATE_LIMIT_TRUST_PROXY),
     keepAliveTimeoutMs: optional(env.KEEP_ALIVE_TIMEOUT_MS),

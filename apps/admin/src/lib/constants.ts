@@ -2,6 +2,8 @@ import { createAppUrlConfig } from '@repo/shared'
 
 export const Pages = {
   login: '/auth/login',
+  /** 第三方登录收尾页：还没有 cookie，必须放行（否则被 proxy 弹回登录页，exchange 不执行） */
+  thirdPartyFinish: '/auth/third-party/finish',
   /**
    * 「管理」分区的根（顶层菜单的默认落点，`/` 也重定向到这里）。
    * 它与 `chat` 构成管理台的**两个顶层分区**（见 `components/AppTopBar.tsx`）。
@@ -13,7 +15,7 @@ export const Pages = {
    */
   chat: '/main/ai/chat',
 }
-export const PublicPaths = [Pages.login]
+export const PublicPaths = [Pages.login, Pages.thirdPartyFinish]
 
 // 管理员体系凭证 key：与前台（apps/web 的 access-token）分离，
 // 避免同域（cookie 按域名共享 / 生产同域 localStorage 共享）下互相覆盖登录态

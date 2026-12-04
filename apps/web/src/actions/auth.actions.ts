@@ -33,6 +33,30 @@ export const loginAction = defineAction(
   { fallbackError: '登录失败', getError },
 )
 
+/** 第三方登录收尾：一次性 ticket 换 token，并写 httpOnly cookie */
+export const exchangeThirdPartyAction = defineAction(
+  async (input: { ticket: string }) => {
+    const client = createServerClient()
+    const data = await client.auth.thirdParty.exchange(input)
+    const jar = await cookies()
+    jar.set(TokenKey, data.token, cookieOptions(COOKIE_MAX_AGE))
+    return data
+  },
+  { fallbackError: '登录失败', getError },
+)
+
+/** 第三方账号没有邮箱：用户补邮箱后建号，并写 httpOnly cookie */
+export const completeThirdPartyEmailAction = defineAction(
+  async (input: { ticket: string; email: string }) => {
+    const client = createServerClient()
+    const data = await client.auth.thirdParty.completeEmail(input)
+    const jar = await cookies()
+    jar.set(TokenKey, data.token, cookieOptions(COOKIE_MAX_AGE))
+    return data
+  },
+  { fallbackError: '登录失败', getError },
+)
+
 export const registerAction = defineAction(
   async (input: { email: string; password: string; realName?: string }) => {
     const client = createServerClient()

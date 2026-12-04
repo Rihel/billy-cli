@@ -15,9 +15,10 @@ import {
   Input,
   Skeleton,
   Spinner,
+  ThirdPartyIcon,
   toastSuccess,
 } from '@repo/ui'
-import type { AuthUserModel } from '@repo/shared'
+import type { AuthUserModel, ThirdPartyPlatformKeyValue } from '@repo/shared'
 import { logoutAction } from '@/actions/auth.actions'
 import { Pages } from '@/lib/constants'
 import { removeToken, useServerClient } from '@/lib/server-client'
@@ -61,7 +62,7 @@ export default function AccountPage() {
   })
 
   const changePassword = useMutation({
-    mutationFn: (input: { oldPassword: string; newPassword: string }) =>
+    mutationFn: (input: { oldPassword?: string; newPassword: string }) =>
       client.auth.changePassword(input),
     onSuccess: async () => {
       // 后端会撤销会话，前端同步清理两条凭证（localStorage + httpOnly cookie）再回登录页
@@ -77,7 +78,12 @@ export default function AccountPage() {
   const submitPassword = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setPasswordError(undefined)
+    const hasPassword = meQuery.data?.hasPassword ?? true
 
+    if (hasPassword && passwords.oldPassword.length === 0) {
+      setPasswordError('请输入当前密码')
+      return
+    }
     if (passwords.newPassword.length < 6) {
       setPasswordError('新密码至少 6 位')
       return
@@ -87,12 +93,39 @@ export default function AccountPage() {
       return
     }
     changePassword.mutate({
-      oldPassword: passwords.oldPassword,
+      // 无密码账号（第三方建号）首次设置密码，不需要旧密码
+      oldPassword: hasPassword ? passwords.oldPassword : undefined,
       newPassword: passwords.newPassword,
     })
   }
 
+  const bindingsQuery = useQuery({
+    queryKey: ['auth', 'thirdParty', 'bindings'],
+    queryFn: () => client.auth.thirdParty.bindList(),
+  })
+  const platformsQuery = useQuery({
+    queryKey: ['auth', 'thirdParty', 'platforms'],
+    queryFn: () => client.auth.thirdParty.platforms(),
+  })
+  const bindMutation = useMutation({
+    mutationFn: (input: { key: ThirdPartyPlatformKeyValue }) =>
+      client.auth.thirdParty.bindAuthorize(input),
+    onSuccess: (data) => {
+      // 跳到平台授权页；回调后回到本页（?bind=ok）
+      window.location.href = data.url
+    },
+  })
+  const unbindMutation = useMutation({
+    mutationFn: (input: { key: ThirdPartyPlatformKeyValue }) =>
+      client.auth.thirdParty.bindRemove(input),
+    onSuccess: () => {
+      void bindingsQuery.refetch()
+      toastSuccess('已解绑')
+    },
+  })
+
   const user = meQuery.data
+  const hasPassword = user?.hasPassword ?? true
 
   return (
     <div className="space-y-10">
@@ -146,32 +179,94 @@ export default function AccountPage() {
         )}
       </section>
 
+      <section className="space-y-6 border-b border-border pb-10">
+        <div>
+          <h2 className="font-heading text-lg font-semibold tracking-tight">第三方账号</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            绑定后可用第三方账号登录；解绑前需保留至少一种登录方式
+          </p>
+        </div>
+
+        <div className="max-w-sm space-y-3">
+          {(platformsQuery.data?.items ?? []).map((platform) => {
+            const bound = bindingsQuery.data?.items.some((item) => item.key === platform.key)
+            return (
+              <div
+                key={platform.key}
+                className="flex items-center justify-between rounded-md border border-border px-3 py-2.5 text-sm"
+              >
+                <span className="flex items-center gap-2 font-medium">
+                  <ThirdPartyIcon platform={platform.key} className="h-4 w-auto" />
+                  {platform.name}
+                </span>
+                {bound ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={unbindMutation.isPending}
+                    onClick={() =>
+                      unbindMutation.mutate({
+                        key: platform.key as ThirdPartyPlatformKeyValue,
+                      })
+                    }
+                  >
+                    解绑
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={bindMutation.isPending}
+                    onClick={() =>
+                      bindMutation.mutate({
+                        key: platform.key as ThirdPartyPlatformKeyValue,
+                      })
+                    }
+                  >
+                    绑定
+                  </Button>
+                )}
+              </div>
+            )
+          })}
+          {platformsQuery.data?.items.length === 0 && (
+            <p className="text-sm text-muted-foreground">当前没有可绑定的第三方平台</p>
+          )}
+        </div>
+      </section>
+
       <section className="space-y-6">
         <div>
-          <h2 className="font-heading text-lg font-semibold tracking-tight">修改密码</h2>
+          <h2 className="font-heading text-lg font-semibold tracking-tight">
+            {hasPassword ? '修改密码' : '设置密码'}
+          </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            修改成功后当前会话会失效，需要用新密码重新登录
+            {hasPassword
+              ? '修改成功后当前会话会失效，需要用新密码重新登录'
+              : '当前账号还没有密码，设置后可用邮箱密码登录，也才能解绑唯一的第三方账号'}
           </p>
         </div>
 
         <form onSubmit={submitPassword} className="max-w-sm space-y-5">
           <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="oldPassword">当前密码</FieldLabel>
-              <Input
-                id="oldPassword"
-                type="password"
-                autoComplete="current-password"
-                value={passwords.oldPassword}
-                onChange={(event) =>
-                  setPasswords((prev) => ({
-                    ...prev,
-                    oldPassword: event.target.value,
-                  }))
-                }
-                required
-              />
-            </Field>
+            {hasPassword && (
+              <Field>
+                <FieldLabel htmlFor="oldPassword">当前密码</FieldLabel>
+                <Input
+                  id="oldPassword"
+                  type="password"
+                  autoComplete="current-password"
+                  value={passwords.oldPassword}
+                  onChange={(event) =>
+                    setPasswords((prev) => ({
+                      ...prev,
+                      oldPassword: event.target.value,
+                    }))
+                  }
+                  required
+                />
+              </Field>
+            )}
 
             <Field data-invalid={passwordError ? true : undefined}>
               <FieldLabel htmlFor="newPassword">新密码</FieldLabel>
@@ -215,7 +310,7 @@ export default function AccountPage() {
               disabled={changePassword.isPending}
             >
               {changePassword.isPending && <Spinner data-icon="inline-start" />}
-              确认修改
+              {hasPassword ? '确认修改' : '设置密码'}
             </Button>
           </FieldGroup>
         </form>

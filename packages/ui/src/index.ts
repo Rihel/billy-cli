@@ -4,6 +4,7 @@ export { cn } from '#lib/utils.ts'
 export * from '#lib/theme.ts'
 
 // 核心组件
+export * from '#components/third-party-icon.tsx'
 export * from '#components/ui/button.tsx'
 export * from '#components/ui/card.tsx'
 export * from '#components/ui/badge.tsx'

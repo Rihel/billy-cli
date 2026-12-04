@@ -51,6 +51,66 @@ export const AppErrorCodes = createDict({
     value: 1007,
     http: 403,
   },
+  ThirdPartyPlatformNotFound: {
+    label: '第三方登录平台不存在',
+    value: 1010,
+    http: 404,
+  },
+  ThirdPartyPlatformDisabled: {
+    label: '第三方登录平台已停用',
+    value: 1011,
+    http: 403,
+  },
+  ThirdPartyInvalidState: {
+    label: '授权状态已失效，请重新发起登录',
+    value: 1012,
+    http: 400,
+  },
+  ThirdPartyAccessDenied: {
+    label: '第三方授权被拒绝',
+    value: 1013,
+    http: 400,
+  },
+  ThirdPartyTokenExchangeFailed: {
+    label: '第三方授权换取令牌失败',
+    value: 1014,
+    http: 502,
+  },
+  ThirdPartyProfileIncomplete: {
+    label: '第三方账号信息不完整，无法登录',
+    value: 1015,
+    http: 422,
+  },
+  ThirdPartyAlreadyBound: {
+    label: '该第三方账号已被其他账号绑定',
+    value: 1016,
+    http: 409,
+  },
+  ThirdPartyTicketInvalid: {
+    label: '登录票据无效或已过期，请重新登录',
+    value: 1017,
+    http: 400,
+  },
+  ThirdPartyAdminNotBound: {
+    label: '该第三方账号未绑定管理员，请先用密码登录后在个人中心绑定',
+    value: 1018,
+    http: 403,
+  },
+  ThirdPartySecretMissing: {
+    label: '该平台尚未配置 Client ID 或 Client Secret',
+    value: 1019,
+    http: 400,
+  },
+  ThirdPartyEmailTaken: {
+    label: '该邮箱已注册，请先用该邮箱登录后在个人中心绑定第三方账号',
+    value: 1020,
+    http: 409,
+  },
+  ThirdPartyLastLoginMethod: {
+    label: '至少保留一种登录方式（密码或绑定其他第三方账号）',
+    value: 1021,
+    http: 400,
+  },
   UserNotFound: {
     label: '用户不存在',
     value: 2001,

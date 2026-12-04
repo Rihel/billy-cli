@@ -17,6 +17,6 @@ import { WorkspaceCoreModule } from '../ai-admin/workspace/workspace.core.module
   imports: [WorkspaceCoreModule],
   controllers: [AdminAuthController, AdminController],
   providers: [AdminRepository, AdminService, AdminAuthGuard, GodAdminGuard, AdminSeedService],
-  exports: [AdminService, AdminAuthGuard],
+  exports: [AdminService, AdminAuthGuard, AdminRepository],
 })
 export class AdminModule {}

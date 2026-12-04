@@ -18,6 +18,7 @@ import {
 } from '@repo/ui'
 import { KeyRoundIcon } from 'lucide-react'
 import { SessionsPanel } from './sessions-panel'
+import { ThirdPartyPanel } from './third-party-panel'
 
 type ChangePasswordForm = {
   oldPassword: string
@@ -110,6 +111,8 @@ export default function UserCenter() {
           />
         </div>
       </div>
+
+      <ThirdPartyPanel />
 
       <SessionsPanel />
 

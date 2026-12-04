@@ -13,8 +13,9 @@ export class AdminEntity extends BaseEntity {
   @Column({ name: 'email', type: 'text' })
   email!: string
 
-  @Column({ name: 'password', type: 'text' })
-  password!: string
+  /** 第三方绑定的管理员没有密码（`NULL`）：密码登录需拒绝并提示改用第三方登录 */
+  @Column({ name: 'password', type: 'text', nullable: true })
+  password: string | null = null
 
   /**
    * 管理员类型（`normal` / `god`，见 `AdminType` 字典）。

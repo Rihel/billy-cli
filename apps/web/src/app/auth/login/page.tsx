@@ -2,7 +2,7 @@
 
 import { loginAction } from '@/actions/auth.actions'
 import { saveToken, useServerClient } from '@/lib/server-client'
-import { Pages, AppName } from '@/lib/constants'
+import { Pages, AppName, PublicServerUrl } from '@/lib/constants'
 import { resolveNextPath } from '@/lib/redirect'
 import {
   Button,
@@ -13,10 +13,11 @@ import {
   FieldError,
   Spinner,
   Separator,
+  ThirdPartyIcon,
 } from '@repo/ui'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useActionState, useEffect } from 'react'
+import { useActionState, useEffect, useState } from 'react'
 
 type LoginState = {
   error?: string
@@ -28,6 +29,8 @@ export default function LoginPage() {
   const client = useServerClient()
   // 受保护页跳转过来时带 `?next=`，登录后回跳（只接受站内相对路径，防开放重定向）
   const nextPath = resolveNextPath(useSearchParams().get('next'))
+  // 第三方登录平台：由后台配置决定，未配置 / 未启用时为空
+  const [platforms, setPlatforms] = useState<{ key: string; name: string }[]>([])
 
   // 用户体系开关关闭：登录页无意义，直接回首页
   useEffect(() => {
@@ -48,6 +51,22 @@ export default function LoginPage() {
       cancelled = true
     }
   }, [client, router])
+
+  // 登录页可见的第三方平台（公开接口；失败静默，不影响邮箱密码登录）
+  useEffect(() => {
+    let cancelled = false
+    client.auth.thirdParty
+      .platforms()
+      .then((data) => {
+        if (!cancelled) setPlatforms(data.items)
+      })
+      .catch(() => {
+        // 平台列表失败时保持空列表
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [client])
 
   const [state, formAction, isPending] = useActionState(
     async (_prev: LoginState, formData: FormData) => {
@@ -142,6 +161,21 @@ export default function LoginPage() {
         <span className="text-xs text-muted-foreground">或者</span>
         <Separator className="flex-1" />
       </div>
+
+      {platforms.length > 0 && (
+        <div className="space-y-2.5">
+          {platforms.map((platform) => (
+            <a
+              key={platform.key}
+              href={`${PublicServerUrl}/auth/third-party/${platform.key}/authorize?redirect=${encodeURIComponent(nextPath)}`}
+              className="flex h-10 w-full items-center justify-center gap-2 rounded-md border border-input bg-background text-sm font-medium transition-colors hover:bg-accent"
+            >
+              <ThirdPartyIcon platform={platform.key} className="h-4 w-auto" />
+              使用 {platform.name} 登录
+            </a>
+          ))}
+        </div>
+      )}
 
       <p className="text-center text-sm text-muted-foreground">
         还没有账号？{' '}

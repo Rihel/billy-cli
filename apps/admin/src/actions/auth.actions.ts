@@ -31,9 +31,23 @@ export const loginAction = defineAction(
   },
 )
 
+/** 第三方登录收尾：一次性 ticket 换管理员 token，并写 httpOnly cookie */
+export const exchangeThirdPartyAction = defineAction(
+  async (input: { ticket: string }) => {
+    const client = createServerClient()
+    const data = await client.admin.thirdParty.exchange(input)
+    const jar = await cookies()
+    jar.set(TokenKey, data.token, cookieOptions(COOKIE_MAX_AGE))
+    return data.token
+  },
+  {
+    fallbackError: '登录失败',
+    onError: (error) => logger.error('exchangeThirdPartyAction error', { error }),
+  },
+)
+
 /**
- * 会话探测：用 cookie 里的 token 调 admin.getMe()。
- * 登录页挂载时调用 —— 有效则进入主界面，失效则清理 cookie，避免与 SSR 守卫互相弹回形成死循环。
+ * 会话探测：用 cookie 里的 token 调 admin.getMe()。 * 登录页挂载时调用 —— 有效则进入主界面，失效则清理 cookie，避免与 SSR 守卫互相弹回形成死循环。
  */
 export const checkSessionAction = defineAction<undefined, boolean>(
   async () => {

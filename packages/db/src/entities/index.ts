@@ -32,6 +32,8 @@ export { RunEntity } from './run-entity.js'
 export { RunOwnershipEntity } from './run-ownership-entity.js'
 export { TimelineEntity } from './timeline-entity.js'
 export { UserEntity } from './user-entity.js'
+export { ThirdPartyPlatformEntity } from './third-party-platform-entity.js'
+export { ThirdPartyIdentityEntity } from './third-party-identity-entity.js'
 
 import { AdminEntity } from './admin-entity.js'
 import { AiCapabilityServiceEntity } from './ai-capability-service-entity.js'
@@ -67,6 +69,8 @@ import { RunEntity } from './run-entity.js'
 import { RunOwnershipEntity } from './run-ownership-entity.js'
 import { TimelineEntity } from './timeline-entity.js'
 import { UserEntity } from './user-entity.js'
+import { ThirdPartyPlatformEntity } from './third-party-platform-entity.js'
+import { ThirdPartyIdentityEntity } from './third-party-identity-entity.js'
 
 /** 全量实体：app 组合根 / 测试 DataSource 直接复用，避免每个 app 各抄一份 */
 export const DB_ENTITIES = [
@@ -104,4 +108,6 @@ export const DB_ENTITIES = [
   RunOwnershipEntity,
   TimelineEntity,
   UserEntity,
+  ThirdPartyPlatformEntity,
+  ThirdPartyIdentityEntity,
 ]

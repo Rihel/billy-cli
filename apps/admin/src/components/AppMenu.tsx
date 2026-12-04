@@ -117,6 +117,12 @@ export const MENU_ITEMS: MenuItem[] = [
         icon: ShieldCheckIcon,
         godOnly: true,
       },
+      {
+        label: '三方登录',
+        key: '/main/system/third-party',
+        icon: LockIcon,
+        godOnly: true,
+      },
     ],
   },
 ]

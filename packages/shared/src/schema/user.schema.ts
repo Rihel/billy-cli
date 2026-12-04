@@ -9,6 +9,8 @@ export const UserSchema = BaseModelSchema.extend({
   realName: z.string().nullable(),
   avatar: z.string().nullable(),
   status: UserStatusSchema,
+  /** 是否已设置密码：第三方建号的账号没有密码，前端据此显示「设置密码」而不是「修改密码」 */
+  hasPassword: z.boolean(),
 })
 export type UserModel = z.infer<typeof UserSchema>
 

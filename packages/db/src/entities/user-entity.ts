@@ -18,8 +18,9 @@ export class UserEntity extends BaseEntity {
   @Column({ name: 'email', type: 'text' })
   email!: string
 
-  @Column({ name: 'password', type: 'text' })
-  password!: string
+  /** 第三方注册的账号没有密码（`NULL`）：密码登录需拒绝并提示改用第三方登录 */
+  @Column({ name: 'password', type: 'text', nullable: true })
+  password: string | null = null
 
   @Column({ name: 'real_name', type: 'text', nullable: true })
   realName: string | null = null

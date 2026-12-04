@@ -8,6 +8,7 @@ import {
   Button,
   FormRenderer,
   Spinner,
+  ThirdPartyIcon,
   toastError,
   toastSuccess,
 } from '@repo/ui'
@@ -15,7 +16,7 @@ import { callAction } from '@repo/ui/action'
 import { useForm } from '@tanstack/react-form'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Suspense, useEffect, useState } from 'react'
-import { Pages } from '@/lib/constants'
+import { Pages, PublicServerUrl } from '@/lib/constants'
 import { LogInIcon } from 'lucide-react'
 
 type LoginForm = {
@@ -29,6 +30,23 @@ function LoginFormComponent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [checking, setChecking] = useState(true)
+  const [platforms, setPlatforms] = useState<{ key: string; name: string }[]>([])
+
+  // 后台登录页可见的第三方平台（公开接口；失败静默）
+  useEffect(() => {
+    let cancelled = false
+    getServerClient()
+      .admin.thirdParty.platforms()
+      .then((data) => {
+        if (!cancelled) setPlatforms(data.items)
+      })
+      .catch(() => {
+        // 平台列表失败时保持空列表
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // 从 ?reason=expired 判断是否为会话过期后跳回
   const expired = searchParams.get('reason') === 'expired'
@@ -149,6 +167,26 @@ function LoginFormComponent() {
           登录
         </Button>
       </FormRenderer>
+
+      {platforms.length > 0 && (
+        <div className="mt-5 space-y-2.5">
+          <div className="flex items-center gap-3">
+            <span className="h-px flex-1 bg-border" />
+            <span className="text-xs text-muted-foreground">或者</span>
+            <span className="h-px flex-1 bg-border" />
+          </div>
+          {platforms.map((platform) => (
+            <a
+              key={platform.key}
+              href={`${PublicServerUrl}/admin/third-party/${platform.key}/authorize`}
+              className="flex h-10 w-full items-center justify-center gap-2 rounded-md border border-input bg-background text-sm font-medium transition-colors hover:bg-accent"
+            >
+              <ThirdPartyIcon platform={platform.key} className="h-4 w-auto" />
+              使用 {platform.name} 登录
+            </a>
+          ))}
+        </div>
+      )}
     </>
   )
 }

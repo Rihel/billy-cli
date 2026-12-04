@@ -7,6 +7,8 @@ export const AuthUserSchema = BaseModelSchema.extend({
   realName: z.string().nullable().optional(),
   avatar: z.string().nullable().optional(),
   status: UserStatusSchema,
+  /** 是否已设置密码（第三方建号没有密码，前端据此显示「设置密码」） */
+  hasPassword: z.boolean(),
 })
 export type AuthUserModel = z.infer<typeof AuthUserSchema>
 
@@ -40,7 +42,8 @@ export const ResetPasswordSchema = z.object({
 export type ResetPasswordDto = z.infer<typeof ResetPasswordSchema>
 
 export const ChangePasswordSchema = z.object({
-  oldPassword: z.string().min(1),
+  /** 无密码账号（第三方建号）首次设置密码时为空 */
+  oldPassword: z.string().optional(),
   newPassword: z.string().min(6),
 })
 export type ChangePasswordDto = z.infer<typeof ChangePasswordSchema>

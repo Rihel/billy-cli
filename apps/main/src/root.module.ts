@@ -63,6 +63,7 @@ import { RuntimeConfigModule } from './modules/runtime-config/index.js'
 import { StorageModule } from './modules/storage/index.js'
 import { StreamModule } from './modules/stream/index.js'
 import { UserModule } from './modules/user/index.js'
+import { ThirdPartyAuthModule } from './modules/third-party-auth/index.js'
 
 /**
  * 应用组合根（NestJS 唯一装配点，故文件/类名均以 root 命名）。
@@ -178,6 +179,7 @@ import { UserModule } from './modules/user/index.js'
     // ---- 业务模块 ----
     AuthModule,
     AdminModule,
+    ThirdPartyAuthModule,
     UserModule,
     // AI 模型配置（供应商 / 模型两张表 + 明细同步 + 运行时模型解析；AiModule 依赖它的 AiModelService）
     AiModelModule,

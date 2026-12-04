@@ -10,6 +10,9 @@ export const metadata: Metadata = {
   title: `个人中心 - ${AppName}`,
 }
 
+/** 个人中心按登录态动态渲染：显式声明，避免被静态化或缓存住用户数据 */
+export const dynamic = 'force-dynamic'
+
 /**
  * 受保护用户区（前台第一处需要登录态的页面）的布局：
  *

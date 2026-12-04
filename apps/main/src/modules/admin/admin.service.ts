@@ -56,7 +56,11 @@ export class AdminService {
 
   async login(input: AdminLoginDto): Promise<AdminAuthResultModel> {
     const record = await this.adminRepository.findByEmail(input.email)
-    if (!record || !(await this.passwordHasher.verify(input.password, record.password))) {
+    if (
+      !record ||
+      !record.password ||
+      !(await this.passwordHasher.verify(input.password, record.password))
+    ) {
       throw new InvalidAdminCredentialsError()
     }
     if (record.status !== UserStatus.Enabled) {
@@ -86,6 +90,32 @@ export class AdminService {
    * 管理员类型**只认服务端会话里的值**：升级前登记的旧会话没有该字段，按 `normal` 处理
    * （最小权限）。会话不存在 = 已登出 / 被踢下线 / 已撤销，即失效。
    */
+  /**
+   * 登录态签发（第三方登录复用）：与密码登录走同一套 JWT + Redis 会话。
+   *
+   * 管理员类型取库里的当前值，同时写进 JWT 声明与会话（会话为权威）；
+   * 账号不存在 / 已禁用在这里再校验一次。
+   */
+  async issueSession(adminId: string): Promise<AdminAuthResultModel> {
+    const record = await this.adminRepository.findById(adminId)
+    if (!record) throw new AdminNotFoundError(adminId)
+    if (record.status !== UserStatus.Enabled) throw new AdminDisabledError(record.email)
+    const admin = toAdmin(record)
+    const adminType = toAdminType(record.type)
+    const token = await this.tokenSigner.sign({
+      sub: admin.id,
+      type: ADMIN_TOKEN_TYPE,
+      adminType,
+    })
+    await this.sessionStore.create(
+      token,
+      { sub: admin.id, type: 'admin', adminType },
+      currentSessionMeta(),
+    )
+    this.logger.log('admin.issueSession', { id: admin.id, adminType })
+    return { token, admin }
+  }
+
   async verifyToken(input: { token: string }): Promise<VerifiedAdminToken> {
     try {
       const payload = await this.tokenSigner.verify<{
@@ -234,7 +264,11 @@ export class AdminService {
     const { adminId, oldPassword, newPassword } = input
     const admin = await this.adminRepository.findById(adminId)
     if (!admin) throw new AdminNotFoundError(adminId)
-    if (!(await this.passwordHasher.verify(oldPassword, admin.password))) {
+    if (
+      !admin.password ||
+      !oldPassword ||
+      !(await this.passwordHasher.verify(oldPassword, admin.password))
+    ) {
       throw new InvalidOldPasswordError()
     }
     const hashed = await this.passwordHasher.hash(newPassword)
