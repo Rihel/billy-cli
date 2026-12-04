@@ -302,7 +302,7 @@ export const ChatMessage = memo(function ChatMessage({
       */}
       {/*
         每条消息底部的**一整栏**（复制 + 本轮用量）：
-        - **统一左对齐**（用户气泡也一样）：动作与用量都贴着消息左边，不再一端一个；
+        - **助手贴左、用户贴右**：动作跟着气泡各自的边缘走（用户气泡在右边，操作也在右边）；
         - **悬停才出现**（2026-12-04 用户口径）：这一栏是"工具"，不是内容；常显会跟正文抢注意力。
           触屏没有 hover（手机上必须能点到），所以 `lg` 以下常显；
           键盘用 `focus-within` 兜住（Tab 进去就显形）。
@@ -311,6 +311,8 @@ export const ChatMessage = memo(function ChatMessage({
         className={cn(
           'flex w-full items-center gap-3 pt-1 transition-opacity',
           'opacity-100 focus-within:opacity-100 lg:opacity-0 lg:group-hover:opacity-100',
+          // 用户气泡靠右：自己发的话，操作跟着气泡的右边缘走（助手回复则贴左）
+          isUser && 'justify-end',
         )}
       >
         <MessageActions className="-mt-1">
