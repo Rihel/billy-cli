@@ -1,12 +1,15 @@
 import { pageWith, type PageQueryResult, Db } from '@repo/kits'
-import { UserEntity } from '@repo/db'
-import type { PageQueryUserDto, UserModel } from '@repo/shared'
-import { Brackets, type DeepPartial } from 'typeorm'
+import { ThirdPartyIdentityEntity, ThirdPartyPlatformEntity, UserEntity } from '@repo/db'
+import type { PageQueryUserDto, ThirdPartyBoundPlatformModel, UserModel } from '@repo/shared'
+import { Brackets, In, type DeepPartial } from 'typeorm'
 import { Inject, Injectable } from '@nestjs/common'
 
 export type UserRecord = UserEntity
 
-export const toUser = (record: UserEntity): UserModel => {
+export const toUser = (
+  record: UserEntity,
+  thirdPartyBindings: ThirdPartyBoundPlatformModel[] = [],
+): UserModel => {
   const {
     password: _password,
     resetPasswordToken: _resetPasswordToken,
@@ -19,6 +22,7 @@ export const toUser = (record: UserEntity): UserModel => {
     ...user,
     status: status as UserModel['status'],
     hasPassword: record.password !== null,
+    thirdPartyBindings,
   }
 }
 
@@ -33,6 +37,36 @@ export class UserRepository {
   async findById(id: string): Promise<UserEntity | null> {
     const repo = await this.repo()
     return repo.findOneBy({ id })
+  }
+
+  /**
+   * 批量查账号的第三方绑定（管理端列表 / 详情展示）。
+   *
+   * 一次查当前页所有 owner，避免逐行查询造成 N+1；平台只有几行，顺带全取后内存映射。
+   */
+  async findBindings(ownerIds: string[]): Promise<Map<string, ThirdPartyBoundPlatformModel[]>> {
+    const result = new Map<string, ThirdPartyBoundPlatformModel[]>()
+    if (ownerIds.length === 0) return result
+    const [identities, platforms] = await Promise.all([
+      this.db.getRepository(ThirdPartyIdentityEntity).find({
+        where: { identityType: 'user', ownerId: In(ownerIds) },
+        order: { createdAt: 'ASC' },
+      }),
+      this.db.getRepository(ThirdPartyPlatformEntity).find(),
+    ])
+    const platformMap = new Map(platforms.map((platform) => [platform.id, platform]))
+    for (const identity of identities) {
+      const platform = platformMap.get(identity.platformId)
+      if (!platform) continue
+      const list = result.get(identity.ownerId) ?? []
+      list.push({
+        key: platform.key as ThirdPartyBoundPlatformModel['key'],
+        name: platform.name,
+        boundAt: identity.createdAt,
+      })
+      result.set(identity.ownerId, list)
+    }
+    return result
   }
 
   /**
@@ -99,6 +133,12 @@ export class UserRepository {
     }
     builder.orderBy(`u.${orderBy}`, order === 'asc' ? 'ASC' : 'DESC')
     const { data, total } = await pageWith(builder, page, size)
-    return { items: data.map(toUser), total, page, size }
+    const bindings = await this.findBindings(data.map((item) => item.id))
+    return {
+      items: data.map((item) => toUser(item, bindings.get(item.id) ?? [])),
+      total,
+      page,
+      size,
+    }
   }
 }

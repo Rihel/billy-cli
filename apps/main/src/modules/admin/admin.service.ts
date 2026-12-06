@@ -206,7 +206,8 @@ export class AdminService {
   async get(input: GetAdminDetailDto): Promise<AdminModel> {
     const admin = await this.adminRepository.findById(input.adminId)
     if (!admin) throw new AdminNotFoundError(input.adminId)
-    return toAdmin(admin)
+    const bindings = await this.adminRepository.findBindings([admin.id])
+    return toAdmin(admin, bindings.get(admin.id) ?? [])
   }
 
   async page(query: PageQueryAdminDto): Promise<PageQueryResult<AdminModel>> {
@@ -245,7 +246,8 @@ export class AdminService {
       this.logger.log('admin.typeChanged', { id: adminId, from: current.type, to: input.type })
     }
     this.logger.log('admin.updated', { id: adminId })
-    return toAdmin(admin)
+    const bindings = await this.adminRepository.findBindings([adminId])
+    return toAdmin(admin, bindings.get(adminId) ?? [])
   }
 
   @Transactional()

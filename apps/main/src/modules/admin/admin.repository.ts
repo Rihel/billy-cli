@@ -1,17 +1,21 @@
 import { pageWith, type PageQueryResult, Db } from '@repo/kits'
-import { AdminEntity } from '@repo/db'
-import type { AdminModel, PageQueryAdminDto } from '@repo/shared'
-import { Brackets, type DeepPartial } from 'typeorm'
+import { AdminEntity, ThirdPartyIdentityEntity, ThirdPartyPlatformEntity } from '@repo/db'
+import type { AdminModel, PageQueryAdminDto, ThirdPartyBoundPlatformModel } from '@repo/shared'
+import { Brackets, In, type DeepPartial } from 'typeorm'
 import { Inject, Injectable } from '@nestjs/common'
 
 export type AdminRecord = AdminEntity
 
 /** 数据库记录 → 对外模型：剔除敏感字段，并将 status 收敛为枚举字面量 */
-export const toAdmin = (record: AdminEntity): AdminModel => {
+export const toAdmin = (
+  record: AdminEntity,
+  thirdPartyBindings: ThirdPartyBoundPlatformModel[] = [],
+): AdminModel => {
   const { password: _password, deletedAt: _deletedAt, status, ...admin } = record
   return {
     ...admin,
     status: status as AdminModel['status'],
+    thirdPartyBindings,
   }
 }
 
@@ -26,6 +30,32 @@ export class AdminRepository {
   async findById(id: string): Promise<AdminEntity | null> {
     const repo = await this.repo()
     return repo.findOneBy({ id })
+  }
+
+  /** 批量查管理员的第三方绑定（列表 / 详情展示，避免 N+1） */
+  async findBindings(ownerIds: string[]): Promise<Map<string, ThirdPartyBoundPlatformModel[]>> {
+    const result = new Map<string, ThirdPartyBoundPlatformModel[]>()
+    if (ownerIds.length === 0) return result
+    const [identities, platforms] = await Promise.all([
+      this.db.getRepository(ThirdPartyIdentityEntity).find({
+        where: { identityType: 'admin', ownerId: In(ownerIds) },
+        order: { createdAt: 'ASC' },
+      }),
+      this.db.getRepository(ThirdPartyPlatformEntity).find(),
+    ])
+    const platformMap = new Map(platforms.map((platform) => [platform.id, platform]))
+    for (const identity of identities) {
+      const platform = platformMap.get(identity.platformId)
+      if (!platform) continue
+      const list = result.get(identity.ownerId) ?? []
+      list.push({
+        key: platform.key as ThirdPartyBoundPlatformModel['key'],
+        name: platform.name,
+        boundAt: identity.createdAt,
+      })
+      result.set(identity.ownerId, list)
+    }
+    return result
   }
 
   /**
@@ -95,6 +125,12 @@ export class AdminRepository {
     }
     builder.orderBy(`a.${orderBy}`, order === 'asc' ? 'ASC' : 'DESC')
     const { data, total } = await pageWith(builder, page, size)
-    return { items: data.map(toAdmin), total, page, size }
+    const bindings = await this.findBindings(data.map((item) => item.id))
+    return {
+      items: data.map((item) => toAdmin(item, bindings.get(item.id) ?? [])),
+      total,
+      page,
+      size,
+    }
   }
 }

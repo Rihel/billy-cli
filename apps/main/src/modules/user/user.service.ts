@@ -41,7 +41,8 @@ export class UserService {
   async get(input: GetUserDetailDto): Promise<UserModel> {
     const user = await this.userRepository.findById(input.userId)
     if (!user) throw new UserNotFoundError(input.userId)
-    return toUser(user)
+    const bindings = await this.userRepository.findBindings([user.id])
+    return toUser(user, bindings.get(user.id) ?? [])
   }
 
   async page(query: PageQueryUserDto): Promise<PageQueryResult<UserModel>> {
@@ -58,7 +59,8 @@ export class UserService {
       await this.sessionStore.revokeAll('user', userId)
     }
     this.logger.log('user.updated', { id: userId })
-    return toUser(user)
+    const bindings = await this.userRepository.findBindings([userId])
+    return toUser(user, bindings.get(userId) ?? [])
   }
 
   @Transactional()

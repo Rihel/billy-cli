@@ -20,6 +20,7 @@ import {
   Switch,
   TableActions,
   Tag,
+  ThirdPartyIcon,
   toastError,
   toastSuccess,
   useDisclosure,
@@ -168,6 +169,32 @@ export default function UsersPage() {
           <span className="text-muted-foreground">{row.original.realName}</span>
         </EmptyValue>
       ),
+    },
+    {
+      header: '登录方式',
+      accessorKey: 'hasPassword',
+      meta: { width: 210 },
+      cell: ({ row }) => {
+        const bindings = row.original.thirdPartyBindings
+        return (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {row.original.hasPassword ? (
+              <Tag color="default">密码</Tag>
+            ) : (
+              <Tag color="warning">无密码</Tag>
+            )}
+            {bindings.map((binding) => (
+              <Tag key={binding.key} color="processing">
+                <ThirdPartyIcon platform={binding.key} className="mr-1 h-3 w-auto" />
+                {binding.name}
+              </Tag>
+            ))}
+            {!row.original.hasPassword && bindings.length === 0 && (
+              <span className="text-xs text-muted-foreground">无</span>
+            )}
+          </div>
+        )
+      },
     },
     {
       header: '状态',
@@ -359,6 +386,21 @@ export default function UsersPage() {
         open={editDialog.isOpen}
         form={editForm}
         values={editDialog.data}
+        description={
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>第三方绑定：</span>
+            {editDialog.data?.thirdPartyBindings.length ? (
+              editDialog.data.thirdPartyBindings.map((binding) => (
+                <span key={binding.key} className="inline-flex items-center gap-1 text-foreground">
+                  <ThirdPartyIcon platform={binding.key} className="h-3 w-auto" />
+                  {binding.name}
+                </span>
+              ))
+            ) : (
+              <span>未绑定</span>
+            )}
+          </div>
+        }
         items={[
           {
             name: 'email',

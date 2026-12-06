@@ -3,6 +3,10 @@ import { BaseModelSchema } from './base.schema'
 import { AuthUserSchema } from './auth.schema'
 import { AdminSchema } from './admin.schema'
 import {
+  ThirdPartyBoundPlatformSchema,
+  type ThirdPartyBoundPlatformModel,
+} from './third-party-binding.schema'
+import {
   ThirdPartyIdentityType,
   ThirdPartyPlatformKey,
   ThirdPartyPlatformStatus,
@@ -108,12 +112,7 @@ export const ThirdPartyBindAuthorizeResultSchema = z.object({
 export type ThirdPartyBindAuthorizeResultModel = z.infer<typeof ThirdPartyBindAuthorizeResultSchema>
 
 /** 已绑定平台列表 */
-export const ThirdPartyBoundPlatformSchema = z.object({
-  key: ThirdPartyPlatformKeySchema,
-  name: z.string(),
-  boundAt: z.union([z.string(), z.date()]).optional(),
-})
-export type ThirdPartyBoundPlatformModel = z.infer<typeof ThirdPartyBoundPlatformSchema>
+export { ThirdPartyBoundPlatformSchema, type ThirdPartyBoundPlatformModel }
 
 export const ThirdPartyBindListSchema = z.object({
   items: z.array(ThirdPartyBoundPlatformSchema),

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { BaseModelSchema, BasePaginateSchema } from './base.schema'
+import { ThirdPartyBoundPlatformSchema } from './third-party-binding.schema'
 
 /** 用户状态：与 UserStatus 字典保持一致 */
 export const UserStatusSchema = z.enum(['enabled', 'disabled'])
@@ -11,6 +12,8 @@ export const UserSchema = BaseModelSchema.extend({
   status: UserStatusSchema,
   /** 是否已设置密码：第三方建号的账号没有密码，前端据此显示「设置密码」而不是「修改密码」 */
   hasPassword: z.boolean(),
+  /** 已绑定的第三方平台（管理端列表 / 详情只读展示） */
+  thirdPartyBindings: z.array(ThirdPartyBoundPlatformSchema),
 })
 export type UserModel = z.infer<typeof UserSchema>
 

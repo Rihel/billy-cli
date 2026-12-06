@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { AdminType } from '../dicts/admin-type.dict'
 import { BaseModelSchema, BasePaginateSchema } from './base.schema'
+import { ThirdPartyBoundPlatformSchema } from './third-party-binding.schema'
 
 /** 后台用户（管理员）状态字典：与 UserStatus 保持一致 */
 export const AdminStatusSchema = z.enum(['enabled', 'disabled'])
@@ -20,6 +21,8 @@ export const AdminSchema = BaseModelSchema.extend({
    * 只有 `god` 能改这个字段，普通管理员改一律拒绝。
    */
   type: AdminTypeSchema,
+  /** 已绑定的第三方平台（管理端列表 / 详情只读展示） */
+  thirdPartyBindings: z.array(ThirdPartyBoundPlatformSchema),
 })
 export type AdminModel = z.infer<typeof AdminSchema>
 

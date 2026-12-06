@@ -20,6 +20,7 @@ import {
   Switch,
   TableActions,
   Tag,
+  ThirdPartyIcon,
   toastError,
   toastSuccess,
   useDisclosure,
@@ -185,6 +186,24 @@ export default function AdminsPage() {
           {AdminType.getLabel(row.original.type) ?? row.original.type}
         </Tag>
       ),
+    },
+    {
+      header: '登录方式',
+      accessorKey: 'thirdPartyBindings',
+      meta: { width: 180 },
+      cell: ({ row }) =>
+        row.original.thirdPartyBindings.length ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {row.original.thirdPartyBindings.map((binding) => (
+              <Tag key={binding.key} color="processing">
+                <ThirdPartyIcon platform={binding.key} className="mr-1 h-3 w-auto" />
+                {binding.name}
+              </Tag>
+            ))}
+          </div>
+        ) : (
+          <span className="text-xs text-muted-foreground">仅密码</span>
+        ),
     },
     {
       header: '状态',
@@ -379,10 +398,25 @@ export default function AdminsPage() {
 
       {/* 编辑用户 */}
       <ModalForm<EditAdminForm>
-        title="编辑用户"
+        title="编辑管理员"
         open={editDialog.isOpen}
         form={editForm}
         values={editDialog.data}
+        description={
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>第三方绑定：</span>
+            {editDialog.data?.thirdPartyBindings.length ? (
+              editDialog.data.thirdPartyBindings.map((binding) => (
+                <span key={binding.key} className="inline-flex items-center gap-1 text-foreground">
+                  <ThirdPartyIcon platform={binding.key} className="h-3 w-auto" />
+                  {binding.name}
+                </span>
+              ))
+            ) : (
+              <span>未绑定</span>
+            )}
+          </div>
+        }
         items={[
           {
             name: 'email',
