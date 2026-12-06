@@ -198,6 +198,7 @@ interface ThirdPartyAdapter {
      回滚刚建的用户，不留下没有登录方式的孤立账号；
    - `email` 已验证且命中现有 `users.email` → 自动绑定并登录；
    - 未命中 → 自动建号（`password = NULL`，`realName` / `avatar` 取平台快照），建立绑定并登录；
+     若身份绑定失败（并发下别人先绑了同一 subject），回滚刚建的用户，不留下孤立账号；
 3. 同一邮箱已有账号但已被禁用 → `2007 UserDisabled`。
 
 **后台管理员（`identity_type = admin`）**
@@ -277,7 +278,7 @@ interface ThirdPartyAdapter {
 | token 泄露到 URL | 回调只回短时 ticket（60s，`GETDEL` 原子消费，只能兑换一次），token 不出服务端直到 exchange |
 | 票据重放 | 服务端 `GETDEL` 原子消费；前端 finish 页对同一 ticket 请求去重；刷新收尾页需重新登录 |
 | 并发绑定 | 唯一索引冲突后重查并校验 `ownerId`：属于他人时明确报「已被绑定」，不把两边都当成功 |
-| 并发解绑 | 按 `identity_type + owner_id` 加 Redis 锁，把「至少保留一种登录方式」的校验与删除放在同一锁内 |
+| 并发解绑 | 外层 `RedisLockService.withLock`（看门狗续期）只做争用控制；正确性边界在数据库事务 + owner 行锁（`findByIdForUpdate`），「至少保留一种登录方式」的校验与删除在同一事务内 |
 | 日志泄露 | 请求日志对 `ticket` / `code` / `state` 做脱敏，不落一次性凭证 |
 | secret 泄露 | 信封加密入库；只写不读回；日志与异常消息不含 secret / 明文 token |
 | 账号枚举 | 密码登录、找回密码、第三方报错文案统一，不区分「账号是否存在」 |
@@ -347,7 +348,9 @@ interface ThirdPartyAdapter {
 - state / ticket 一次性消费与过期；
 - 绑定唯一性冲突（同一平台身份重复绑定）；
 - 并发边界（`apps/main/test/third-party-security.test.ts`）：身份冲突校验 `ownerId`、
-  登录 / 补邮箱票据原子消费、建号失败回滚、解绑锁拿不到时报忙。
+  登录 / 补邮箱票据原子消费、建号失败回滚、解绑锁拿不到时报忙；
+- 解绑边界（`apps/main/test/third-party-unbind.service.test.ts`）：仅剩一个绑定且无密码时拒绝、
+  有密码或其他绑定时允许、解绑前先锁 owner 行。
 
 **人工验收（界面交回用户）**
 

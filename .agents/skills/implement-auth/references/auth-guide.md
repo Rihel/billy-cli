@@ -174,6 +174,9 @@ token 采用**双存储**，各有分工：
 - **配置**：`THIRD_PARTY_REDIRECT_BASE_URL`（main 对外地址，拼平台回调）、`ADMIN_URL`（后台回跳）、
   `WEB_URL`（前台回跳）；secret 复用 `PERSONAL_CREDENTIAL_KEYS` 信封加密，未配置时后台保存会报 1019。
 - **后台管理**：系统设置 →「三方登录」（超管，`GodAdminGuard`）；secret 只写不读回。
+- **解绑并发**：外层用 `RedisLockService.withLock`（看门狗续期）做争用控制；正确性边界是
+  `ThirdPartyUnbindService` 的数据库事务 + owner 行锁（`findByIdForUpdate`），
+  「至少保留一种登录方式」的校验与删除在同一事务内。
 - **错误码**：1010–1019（平台不存在 / 停用 / state 失效 / 授权拒绝 / 换 token 失败 / 资料不完整 /
-  已绑定 / ticket 失效 / 管理员未绑定 / secret 缺失）。
+  已绑定 / ticket 失效 / 管理员未绑定 / secret 缺失），补邮箱 1020、保留登录方式 1021、操作忙 1022。
 - **测试**：`apps/main/test/third-party-adapters.test.ts`（三个平台的字段归一化与邮箱验证口径）。
