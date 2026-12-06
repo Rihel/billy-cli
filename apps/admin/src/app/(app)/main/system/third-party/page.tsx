@@ -1,8 +1,9 @@
 'use client'
 
+import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
-import { useQuery } from '@tanstack/react-query'
-import { CopyIcon, PencilIcon } from 'lucide-react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { CopyIcon, HelpCircleIcon, PencilIcon } from 'lucide-react'
 import {
   Button,
   Card,
@@ -10,9 +11,15 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
   ModalForm,
   PageToolbar,
   Spinner,
+  Switch,
   Tag,
   ThirdPartyIcon,
   cn,
@@ -22,6 +29,7 @@ import {
 } from '@repo/ui'
 import { useServerClient } from '@/lib/server-client'
 import type { ThirdPartyPlatformModel } from '@repo/shared'
+import { THIRD_PARTY_GUIDES, type ThirdPartyGuideKey } from './guides'
 
 type EditForm = {
   clientId: string | null
@@ -47,10 +55,24 @@ const maskClientId = (value: string | null): string =>
 export default function ThirdPartyPlatformPage() {
   const client = useServerClient()
   const editDialog = useDisclosure<ThirdPartyPlatformModel>()
+  const [guideOpen, setGuideOpen] = useState(false)
+  const [guideKey, setGuideKey] = useState<ThirdPartyGuideKey>('github')
 
   const { data, isPending, refetch } = useQuery({
     queryKey: ['third-party', 'platforms'],
     queryFn: () => client.thirdPartyPlatform.list(),
+  })
+
+  /** 卡片上的启停开关：直接调接口，失败（如未配凭据）时 toast 并保持原状态 */
+  const statusMutation = useMutation({
+    mutationFn: (input: { id: string; status: 'enabled' | 'disabled' }) =>
+      client.thirdPartyPlatform.update({ id: input.id, status: input.status }),
+    onSuccess: async () => {
+      await refetch()
+      toastSuccess('状态已更新')
+    },
+    onError: (error) =>
+      toastError(error instanceof Error ? error.message : '状态更新失败，请检查凭据是否完整'),
   })
 
   const form = useForm({
@@ -84,7 +106,16 @@ export default function ThirdPartyPlatformPage() {
 
   return (
     <div className="flex flex-col gap-5 p-4 sm:py-6">
-      <PageToolbar title="三方登录" description="配置第三方授权登录平台、凭据与前台/后台可用范围" />
+      <PageToolbar
+        title="三方登录"
+        description="配置第三方授权登录平台、凭据与前台/后台可用范围"
+        extra={
+          <Button variant="outline" size="sm" onClick={() => setGuideOpen(true)}>
+            <HelpCircleIcon />
+            填写指南
+          </Button>
+        }
+      />
 
       {isPending ? (
         <div className="flex justify-center py-16">
@@ -123,10 +154,23 @@ export default function ThirdPartyPlatformPage() {
                         </CardDescription>
                       </div>
                     </div>
-                    <Button variant="outline" size="sm" onClick={() => editDialog.open(platform)}>
-                      <PencilIcon />
-                      编辑
-                    </Button>
+                    <div className="flex items-center gap-1.5">
+                      <Switch
+                        checked={enabled}
+                        disabled={statusMutation.isPending}
+                        aria-label={`${enabled ? '停用' : '启用'} ${platform.name}`}
+                        onCheckedChange={(checked) =>
+                          statusMutation.mutate({
+                            id: platform.id,
+                            status: checked ? 'enabled' : 'disabled',
+                          })
+                        }
+                      />
+                      <Button variant="outline" size="sm" onClick={() => editDialog.open(platform)}>
+                        <PencilIcon />
+                        编辑
+                      </Button>
+                    </div>
                   </div>
                 </CardHeader>
 
@@ -230,6 +274,127 @@ export default function ThirdPartyPlatformPage() {
         onError={(error) => toastError(error instanceof Error ? error.message : '保存失败')}
         submitText="保存"
       />
+
+      <Dialog open={guideOpen} onOpenChange={setGuideOpen}>
+        <DialogContent
+          className="w-[min(980px,calc(100vw-2rem))] max-w-[980px] p-0 sm:max-w-[980px]"
+          bodyScroll={false}
+        >
+          <DialogHeader className="border-b border-border/60 px-6 py-4 pr-12">
+            <DialogTitle>第三方平台申请指南</DialogTitle>
+            <DialogDescription>选择平台，按步骤创建应用并把参数填到对应平台</DialogDescription>
+          </DialogHeader>
+
+          <div className="grid min-h-0 flex-1 grid-cols-[180px_1fr]">
+            <nav className="flex flex-col gap-1 border-r border-border/60 p-3">
+              {THIRD_PARTY_GUIDES.map((guide) => (
+                <button
+                  key={guide.key}
+                  type="button"
+                  onClick={() => setGuideKey(guide.key)}
+                  className={cn(
+                    'flex items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors',
+                    guideKey === guide.key
+                      ? 'bg-brand/10 font-medium text-brand'
+                      : 'text-muted-foreground hover:bg-surface-1 hover:text-foreground',
+                  )}
+                >
+                  <ThirdPartyIcon platform={guide.key} className="h-4 w-auto" />
+                  {guide.title}
+                </button>
+              ))}
+            </nav>
+
+            <div className="min-h-0 overflow-y-auto p-6">
+              {(() => {
+                const guide = THIRD_PARTY_GUIDES.find((item) => item.key === guideKey)
+                if (!guide) return null
+                const callbackUrl = (data ?? []).find((item) => item.key === guideKey)?.callbackUrl
+                return (
+                  <div className="space-y-5">
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground">申请入口</p>
+                      <a
+                        href={guide.entry.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-1 inline-block break-all text-brand underline underline-offset-4"
+                      >
+                        {guide.entry.label}
+                      </a>
+                    </div>
+
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground">回调地址</p>
+                      <div className="mt-1.5 flex items-center gap-2 rounded-md border border-border/60 bg-surface-1 py-1.5 pr-1.5 pl-3">
+                        <code className="min-w-0 flex-1 break-all font-mono text-xs">
+                          {callbackUrl ?? '请先确认该平台已经预置并启用'}
+                        </code>
+                        {callbackUrl && (
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label="复制回调地址"
+                            onClick={() => {
+                              void navigator.clipboard.writeText(callbackUrl)
+                              toastSuccess('已复制回调地址')
+                            }}
+                          >
+                            <CopyIcon />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground">申请步骤</p>
+                      <ol className="mt-1.5 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed">
+                        {guide.steps.map((step) => (
+                          <li key={step.text}>
+                            {step.text}
+                            {step.url && (
+                              <a
+                                href={step.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="ml-1.5 whitespace-nowrap text-brand underline underline-offset-4"
+                              >
+                                打开 →
+                              </a>
+                            )}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground">
+                        需要的权限 / scope
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {guide.scopes.map((scope) => (
+                          <Tag key={scope} color="default">
+                            {scope}
+                          </Tag>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground">注意</p>
+                      <ul className="mt-1.5 list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
+                        {guide.notes.map((note) => (
+                          <li key={note}>{note}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                )
+              })()}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
