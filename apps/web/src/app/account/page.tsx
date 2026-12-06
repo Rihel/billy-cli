@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
+import { LogOutIcon } from 'lucide-react'
 import {
   Button,
   DisplayValue,
@@ -75,6 +76,13 @@ export default function AccountPage() {
       setPasswordError(error instanceof Error ? error.message : '修改失败，请稍后重试'),
   })
 
+  /** 退出登录：清浏览器凭证 + 撤销服务端会话 + 回首页 */
+  const handleLogout = async () => {
+    await removeToken()
+    await logoutAction()
+    router.replace(Pages.home)
+  }
+
   const submitPassword = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setPasswordError(undefined)
@@ -130,9 +138,15 @@ export default function AccountPage() {
   return (
     <div className="space-y-10">
       <section className="space-y-6 border-b border-border pb-10">
-        <div>
-          <h1 className="font-heading text-xl font-semibold tracking-tight">账号资料</h1>
-          <p className="mt-1 text-sm text-muted-foreground">头像与昵称会展示在你的账号信息中</p>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h1 className="font-heading text-xl font-semibold tracking-tight">账号资料</h1>
+            <p className="mt-1 text-sm text-muted-foreground">头像与昵称会展示在你的账号信息中</p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => void handleLogout()}>
+            <LogOutIcon />
+            退出登录
+          </Button>
         </div>
 
         {meQuery.isPending ? (
