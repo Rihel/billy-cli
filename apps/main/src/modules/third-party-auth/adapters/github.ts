@@ -31,7 +31,9 @@ export const githubAdapter: ThirdPartyAdapter = {
   createConfiguration: ({ clientId, clientSecret }) =>
     new client.Configuration(
       {
-        issuer: 'https://github.com',
+        // GitHub 的 OAuth 回调会带 `iss=https://github.com/login/oauth`（RFC 9207），
+        // openid-client 校验 `iss` 时用的是这里的 issuer；写成 `https://github.com` 会校验失败。
+        issuer: 'https://github.com/login/oauth',
         authorization_endpoint: 'https://github.com/login/oauth/authorize',
         token_endpoint: 'https://github.com/login/oauth/access_token',
       },
