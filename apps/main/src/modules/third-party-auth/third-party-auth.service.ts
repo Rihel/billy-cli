@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import * as client from 'openid-client'
-import { AppLogger, EnvelopeCipher, RedisStore } from '@repo/kits'
+import { AppLogger, EnvelopeCipher, RedisLockError, RedisLockService, RedisStore } from '@repo/kits'
 import type { ThirdPartyPlatformEntity } from '@repo/db'
 import {
   ThirdPartyPlatformStatus,
@@ -32,7 +32,6 @@ import {
   ThirdPartyAlreadyBoundError,
   ThirdPartyEmailTakenError,
   ThirdPartyInvalidStateError,
-  ThirdPartyLastLoginMethodError,
   ThirdPartyOperationBusyError,
   ThirdPartyPlatformDisabledError,
   ThirdPartyPlatformNotFoundError,
@@ -43,6 +42,7 @@ import {
 } from './errors.js'
 import { ThirdPartyIdentityRepository } from './third-party-identity.repository.js'
 import { ThirdPartyPlatformRepository } from './third-party-platform.repository.js'
+import { ThirdPartyUnbindService } from './third-party-unbind.service.js'
 import type {
   StoredThirdPartyEmailTicket,
   StoredThirdPartyState,
@@ -90,6 +90,8 @@ export class ThirdPartyAuthService {
     @Inject(RedisStore) private readonly redis: RedisStore,
     @Inject(AppLogger) private readonly logger: AppLogger,
     @Inject(ConfigService) config: ConfigService,
+    @Inject(RedisLockService) private readonly locks: RedisLockService,
+    @Inject(ThirdPartyUnbindService) private readonly unbindService: ThirdPartyUnbindService,
   ) {
     this.server = resolveServerConfig(config)
     const credential = config.get<{ keys: Record<string, string>; current: string }>('credential')
@@ -552,44 +554,16 @@ export class ThirdPartyAuthService {
     ownerId: string,
     key: string,
   ): Promise<SuccessResultModel> {
-    // 同一账号的解绑串行化：并发两次解绑可能各自看到对方的绑定仍存在，
-    // 都通过「至少保留一种登录方式」检查后把绑定删光（issue #4）。
-    const lockKey = `third-party:unbind:${identityType}:${ownerId}`
-    const lockToken = await this.acquireUnbindLock(lockKey)
     try {
-      const platform = await this.platforms.findByKey(key)
-      if (!platform) throw new ThirdPartyPlatformNotFoundError(key)
-      const identity = await this.identities.findByOwner(platform.id, identityType, ownerId)
-      if (!identity) {
-        this.logger.log('第三方登录：未找到绑定，跳过解绑', { key, identityType, ownerId })
-        return { success: true }
-      }
-
-      const remaining = (await this.identities.listByOwner(identityType, ownerId)).filter(
-        (row) => row.id !== identity.id,
+      // Redis 锁只做争用控制（用带看门狗续期的 withLock，避免固定租约在慢操作中过期）；
+      // 「至少保留一种登录方式」的正确性边界在 ThirdPartyUnbindService 的数据库事务 + 行锁里。
+      return await this.locks.withLock(`third-party:unbind:${identityType}:${ownerId}`, 10, 5, () =>
+        this.unbindService.unbind(identityType, ownerId, key),
       )
-      await this.assertLoginMethodRemains(identityType, ownerId, remaining.length)
-      await this.identities.remove(identity.id)
-      this.logger.log('第三方登录：解绑成功', {
-        key,
-        identityType,
-        ownerId,
-        remainingBindings: remaining.length,
-      })
-      return { success: true }
-    } finally {
-      await this.redis.releaseLock(lockKey, lockToken)
+    } catch (error) {
+      if (error instanceof RedisLockError) throw new ThirdPartyOperationBusyError()
+      throw error
     }
-  }
-
-  /** 解绑锁：短暂重试后仍拿不到就报「操作处理中」，不无限等待 */
-  private async acquireUnbindLock(lockKey: string): Promise<string> {
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const token = await this.redis.acquireLock(lockKey, 10)
-      if (token) return token
-      await new Promise((resolve) => setTimeout(resolve, 50))
-    }
-    throw new ThirdPartyOperationBusyError()
   }
 
   /* ==================== 内部 ==================== */
@@ -753,7 +727,13 @@ export class ThirdPartyAuthService {
       avatar: profile.avatar,
       status: UserStatus.Enabled,
     })
-    await this.createIdentity(platform, identityType, created.id, profile)
+    try {
+      await this.createIdentity(platform, identityType, created.id, profile)
+    } catch (error) {
+      // 并发回调下别人先绑了同一 subject：回滚刚建的用户，避免产生孤立账号（issue #5）
+      await this.users.remove(created.id).catch(() => undefined)
+      throw error
+    }
     this.logger.log('第三方登录：自动创建新用户', {
       key: platform.key,
       ownerId: created.id,
@@ -843,23 +823,5 @@ export class ThirdPartyAuthService {
     const admin = await this.admins.findById(ownerId)
     if (!admin) throw new AdminNotFoundError(ownerId)
     if (admin.status !== UserStatus.Enabled) throw new AdminDisabledError(admin.email)
-  }
-
-  /** 解绑前校验：至少保留一种登录方式（密码或其他第三方绑定） */
-  private async assertLoginMethodRemains(
-    identityType: ThirdPartyIdentityTypeValue,
-    ownerId: string,
-    remainingBindings: number,
-  ): Promise<void> {
-    if (identityType === 'user') {
-      const user = await this.users.findById(ownerId)
-      if (user?.password) return
-      if (remainingBindings > 0) return
-      throw new ThirdPartyLastLoginMethodError()
-    }
-    const admin = await this.admins.findById(ownerId)
-    if (admin?.password) return
-    if (remainingBindings > 0) return
-    throw new ThirdPartyLastLoginMethodError()
   }
 }

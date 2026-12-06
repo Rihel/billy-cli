@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { RedisLockError } from '@repo/kits'
 import { ThirdPartyAuthService } from '../src/modules/third-party-auth/third-party-auth.service.js'
 import {
   ThirdPartyAlreadyBoundError,
@@ -54,6 +55,8 @@ const createService = () => {
     acquireLock: vi.fn(),
     releaseLock: vi.fn(),
   }
+  const locks = { withLock: vi.fn() }
+  const unbindService = { unbind: vi.fn() }
   const logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() }
   const config = {
     getOrThrow: () => ({
@@ -74,9 +77,23 @@ const createService = () => {
     redis as never,
     logger as never,
     config as never,
+    locks as never,
+    unbindService as never,
   )
 
-  return { service, platforms, identities, users, admins, authService, adminService, redis, logger }
+  return {
+    service,
+    platforms,
+    identities,
+    users,
+    admins,
+    authService,
+    adminService,
+    redis,
+    locks,
+    unbindService,
+    logger,
+  }
 }
 
 describe('身份创建的唯一索引冲突（issue #4-1）', () => {
@@ -171,32 +188,55 @@ describe('补邮箱票据的原子消费与补偿（issue #4-3）', () => {
   })
 })
 
-describe('解绑串行化（issue #4-4）', () => {
+describe('自动建号的补偿（issue #5）', () => {
+  it('身份绑定失败时回滚刚建的用户，避免孤立账号', async () => {
+    const { service, users, identities } = createService()
+    identities.findBySubject.mockResolvedValue(null)
+    users.findByEmail.mockResolvedValue(null)
+    users.create.mockResolvedValue({ id: 'u-new' })
+    users.remove.mockResolvedValue(null)
+    identities.create.mockRejectedValue(new Error('duplicate key'))
+
+    await expect(
+      (
+        service as unknown as {
+          resolveLoginOwner: (...args: unknown[]) => Promise<string>
+        }
+      ).resolveLoginOwner({ id: 'p1', key: 'github' }, 'user', profile),
+    ).rejects.toThrow('duplicate key')
+    expect(users.remove).toHaveBeenCalledWith('u-new')
+  })
+})
+
+describe('解绑锁与事务边界（issue #4-4 / #6）', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it('拿不到解绑锁时明确报忙，不删绑定', async () => {
-    const { service, redis, identities } = createService()
-    redis.acquireLock.mockResolvedValue(null)
+  it('拿不到锁时报忙，不进入解绑事务', async () => {
+    const { service, locks, unbindService } = createService()
+    locks.withLock.mockRejectedValue(new RedisLockError('third-party:unbind:user:u1'))
 
     await expect(service.unbind('user', 'u1', 'github')).rejects.toBeInstanceOf(
       ThirdPartyOperationBusyError,
     )
-    expect(identities.remove).not.toHaveBeenCalled()
+    expect(unbindService.unbind).not.toHaveBeenCalled()
   })
 
-  it('拿到锁后执行解绑并释放锁', async () => {
-    const { service, platforms, identities, users, redis } = createService()
-    platforms.findByKey.mockResolvedValue({ id: 'p1', key: 'github' })
-    identities.findByOwner.mockResolvedValue({ id: 'i1', platformId: 'p1' })
-    identities.listByOwner.mockResolvedValue([{ id: 'i1' }])
-    users.findById.mockResolvedValue({ id: 'u1', password: 'hash' })
-    redis.acquireLock.mockResolvedValue('lock-token')
-    redis.releaseLock.mockResolvedValue(true)
+  it('拿到锁后委派给事务内的解绑服务', async () => {
+    const { service, locks, unbindService } = createService()
+    locks.withLock.mockImplementation(
+      (_key: string, _ttl: number, _timeout: number, handler: () => Promise<unknown>) => handler(),
+    )
+    unbindService.unbind.mockResolvedValue({ success: true })
 
     await expect(service.unbind('user', 'u1', 'github')).resolves.toEqual({ success: true })
-    expect(identities.remove).toHaveBeenCalledWith('i1')
-    expect(redis.releaseLock).toHaveBeenCalledWith('third-party:unbind:user:u1', 'lock-token')
+    expect(locks.withLock).toHaveBeenCalledWith(
+      'third-party:unbind:user:u1',
+      10,
+      5,
+      expect.any(Function),
+    )
+    expect(unbindService.unbind).toHaveBeenCalledWith('user', 'u1', 'github')
   })
 })

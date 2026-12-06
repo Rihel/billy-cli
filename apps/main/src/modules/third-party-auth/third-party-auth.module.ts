@@ -8,6 +8,7 @@ import { ThirdPartyAuthService } from './third-party-auth.service.js'
 import { ThirdPartyIdentityRepository } from './third-party-identity.repository.js'
 import { ThirdPartyPlatformController } from './third-party-platform.controller.js'
 import { ThirdPartyPlatformRepository } from './third-party-platform.repository.js'
+import { ThirdPartyUnbindService } from './third-party-unbind.service.js'
 import { UserThirdPartyController } from './user-third-party.controller.js'
 
 /**
@@ -28,7 +29,12 @@ import { UserThirdPartyController } from './user-third-party.controller.js'
     ThirdPartyPlatformController,
     ThirdPartyAdminBindController,
   ],
-  providers: [ThirdPartyPlatformRepository, ThirdPartyIdentityRepository, ThirdPartyAuthService],
+  providers: [
+    ThirdPartyPlatformRepository,
+    ThirdPartyIdentityRepository,
+    ThirdPartyAuthService,
+    ThirdPartyUnbindService,
+  ],
   exports: [ThirdPartyAuthService],
 })
 export class ThirdPartyAuthModule {}

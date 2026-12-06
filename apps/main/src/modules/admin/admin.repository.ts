@@ -28,6 +28,17 @@ export class AdminRepository {
     return repo.findOneBy({ id })
   }
 
+  /**
+   * 事务内加行锁读取（并发解绑用）。
+   *
+   * 必须在 `@Transactional()` 事务中调用：`pessimistic_write` 依赖事务持锁，
+   * 脱离事务会退化为普通 SELECT 或直接报错。
+   */
+  async findByIdForUpdate(id: string): Promise<AdminEntity | null> {
+    const repo = await this.repo()
+    return repo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } })
+  }
+
   async findByEmail(email: string): Promise<AdminEntity | null> {
     const repo = await this.repo()
     return repo.findOneBy({ email })
