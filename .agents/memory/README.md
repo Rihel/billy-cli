@@ -97,6 +97,7 @@
 | [stateless-scaling](stateless-scaling.md) | 核心业务无状态可多副本；AI memory 已落 Redis，飞书 CLI 状态在 Pod 本地，工作区仍在 Pod 本地盘 | 抽核 | 2026-11-14 |
 | [db-package](db-package.md) | `@repo/db` 统一实体/迁移；main / runtime 用 `DB_ENTITIES`，gateway 只注册审计实体；迁移 CLI 仍挂在 agent-runtime | 必核 | 2026-11-14 |
 | [db-one-instance-per-process](db-one-instance-per-process.md) | kits 的 Db 同时只能一个（固定名注册）；close 已按同名释放，关后可顺序重建 | 必核 | 2026-12-04 |
+| [db-readiness-lifecycle](db-readiness-lifecycle.md) | Db 在 onApplicationBootstrap 才 initialize；启动即轮询的服务要把定时器放同一阶段并在 tick 判 isInitialized（否则刷 No metadata） | 必核 | 2026-12-09 |
 | [tool-metadata-authority](tool-metadata-authority.md) | 能力定义在服务（`@CapabilityDecl` 内联 zod）；网关目录权威（扁平 key + inputSchema）；runtime 只留模型面副本；`@repo/tool-catalog` 已删 | 必核 | 2026-11-18 |
 | [ai-tool-result-internal-api](ai-tool-result-internal-api.md) | read-tool-result 改 worker 直连 Redis/PG，旧取页 API 已删 | 必核 | 2026-11-14 |
 | [ai-file-internal-api](ai-file-internal-api.md) | file 已改 worker 直连 PG/OSS，旧 worker→控制面 API 已删除 | 必核 | 2026-11-14 |

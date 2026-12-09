@@ -1,5 +1,10 @@
-import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common'
-import { AppLogger } from '@repo/kits'
+import {
+  Inject,
+  Injectable,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
+} from '@nestjs/common'
+import { AppLogger, Db } from '@repo/kits'
 import { RunStatus } from '@repo/shared'
 import { QueueTurnService } from '../agent/turns/queue-turn.service.js'
 import { ConversationBusyError } from '../../foundation/errors.js'
@@ -30,7 +35,7 @@ const TERMINAL = new Set<string>([
  * 条件 UPDATE，所以多副本同时轮询也只会有一个副本取到同一条。
  */
 @Injectable()
-export class ConversationRunQueueDispatcher implements OnModuleInit, OnModuleDestroy {
+export class ConversationRunQueueDispatcher implements OnApplicationBootstrap, OnModuleDestroy {
   private timer: NodeJS.Timeout | null = null
   /** 本进程正在为哪些会话跑轮次（同一会话串行；跨副本靠 claim + 唯一索引兜底） */
   private readonly inFlight = new Set<string>()
@@ -40,10 +45,20 @@ export class ConversationRunQueueDispatcher implements OnModuleInit, OnModuleDes
     @Inject(ConversationRunQueue) private readonly queue: ConversationRunQueue,
     @Inject(RunRepository) private readonly runs: RunRepository,
     @Inject(QueueTurnService) private readonly queueTurn: QueueTurnService,
+    @Inject(Db) private readonly db: Db,
     @Inject(AppLogger) private readonly logger: AppLogger,
   ) {}
 
-  onModuleInit(): void {
+  /**
+   * 定时器改到 `onApplicationBootstrap` 阶段启动（不再在 `onModuleInit` 里起）：
+   * `Db` 要到 `onApplicationBootstrap` 才 `initialize()`，而 Nest 的顺序是
+   * 「全部 onModuleInit → 全部 onApplicationBootstrap」。原先的写法让调度器每秒空转着
+   * 撞未就绪的 DataSource，启动头几秒刷 `No metadata for "..." was found.`，
+   * 排障时容易被误判成实体漏注册。
+   *
+   * 同阶段的钩子先后仍不保证，所以 `tick()` 里另有一道就绪判断兜底。
+   */
+  onApplicationBootstrap(): void {
     if (process.env.DISABLE_RUN_QUEUE_DISPATCHER === '1') return
     this.timer = setInterval(() => {
       void this.tick().catch((error: unknown) => {
@@ -67,6 +82,10 @@ export class ConversationRunQueueDispatcher implements OnModuleInit, OnModuleDes
    * `inFlight` 保证同一会话不会被重复调度。
    */
   async tick(onlyConversationIds?: readonly string[]): Promise<number> {
+    // Db 与调度器同在 onApplicationBootstrap 阶段启动，先后不保证；DataSource 未就绪时
+    // 直接跳过本轮（轮询幂等，就绪后下一轮会补）。顺便覆盖「连接失败」场景：
+    // 此时 isInitialized 一直为 false，宁可安静空转，也不要每秒刷误导性的 ERROR。
+    if (!this.db.dataSource.isInitialized) return 0
     if (this.ticking) return 0
     this.ticking = true
     let started = 0

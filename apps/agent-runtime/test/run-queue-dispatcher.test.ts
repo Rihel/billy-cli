@@ -276,6 +276,7 @@ beforeAll(async () => {
     queue,
     runs,
     new QueueTurnService(chat),
+    db,
     silentLogger,
   )
   setAuditUserProvider(() => USER)

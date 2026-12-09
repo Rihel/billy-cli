@@ -13,6 +13,16 @@ import { DbConfig } from './db.config.js'
 import { coalesceAsync } from 'promise-coalesce'
 export type { DataSource } from 'typeorm'
 
+/**
+ * 把实体 / 订阅者列表映射成类名，供连接日志使用。
+ *
+ * 这两项是**类构造器数组**：直接交给 logger 做 JSON 序列化时函数会变成 `null`，
+ * 日志里就成了 `entities: [null, null, …]` —— 排障时第一反应是「实体没注册」，
+ * 与真的漏注册无法区分。实体注册本身是正常的，日志只要可读即可。
+ */
+const classNamesOf = (items?: unknown[]): string[] | undefined =>
+  items?.map((item) => (typeof item === 'function' ? item.name : String(item)))
+
 @Injectable()
 export class Db implements OnApplicationBootstrap, OnApplicationShutdown {
   readonly dataSource: DataSource
@@ -34,7 +44,12 @@ export class Db implements OnApplicationBootstrap, OnApplicationShutdown {
   private async connect() {
     await coalesceAsync('connect-db', async () => {
       try {
-        this.logger.info('正在链接到数据库...', this.config)
+        const { entities, subscribers, ...rest } = this.config
+        const payload: Record<string, unknown> = { ...rest }
+        // 没配就不带这两个键（配了才打印类名），避免 undefined 在日志里占位
+        if (entities) payload.entities = classNamesOf(entities)
+        if (subscribers) payload.subscribers = classNamesOf(subscribers)
+        this.logger.info('正在链接到数据库...', payload)
         await this.dataSource.initialize()
         this.logger.info('数据库连接已就绪')
       } catch (error) {
